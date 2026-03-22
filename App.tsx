@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ShieldCheck, Plus, Brain, Download, RotateCcw, AlertTriangle, FileUp, Loader2, FileText, MessageCircle, BarChart3, CheckCircle2, Clock, Info, Scale, Save, X, Printer, BookOpen } from 'lucide-react';
+import { ShieldCheck, Plus, Brain, Download, RotateCcw, AlertTriangle, FileUp, Loader2, FileText, MessageCircle, BarChart3, CheckCircle2, Clock, Info, Scale, Save, X, Printer, BookOpen, Lock } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import { ProcessData, ProcessEvent, EventType, FinalAnalysis } from './types';
@@ -43,7 +43,35 @@ function App() {
   const [extractingPDF, setExtractingPDF] = useState(false);
   const [extractionProgress, setExtractionProgress] = useState<{current: number, total: number, fileName: string} | null>(null);
   const [notification, setNotification] = useState<{ message: string; type: 'info' | 'error' | 'success' | 'warning' } | null>(null);
+  const [isAuthorized, setIsAuthorized] = useState(true);
+  const [accessCodeInput, setAccessCodeInput] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Check for Access Code requirement
+  useEffect(() => {
+    const checkConfig = async () => {
+      try {
+        const res = await fetch('/api/config');
+        const config = await res.json();
+        if (config.requiresAccessCode) {
+          const savedCode = localStorage.getItem('siact_access_code');
+          if (!savedCode) {
+            setIsAuthorized(false);
+          }
+        }
+      } catch (e) {
+        console.error("Failed to fetch config", e);
+      }
+    };
+    checkConfig();
+  }, []);
+
+  const handleAccessSubmit = () => {
+    localStorage.setItem('siact_access_code', accessCodeInput);
+    setIsAuthorized(true);
+    window.location.reload(); // Reload to apply headers
+  };
+
   const cancelRef = useRef(false);
   const notificationTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -96,10 +124,6 @@ function App() {
   const classifyEventWithAI = async () => {
     if (!newEvent.description) {
       setNotification({ message: "Digite a descrição primeiro.", type: 'warning' });
-      return;
-    }
-    if (!process.env.API_KEY) {
-      setNotification({ message: "Erro de Configuração: API Key não detectada.", type: 'error' });
       return;
     }
 
@@ -425,7 +449,9 @@ function App() {
           <div className="flex items-center gap-3">
             <ShieldCheck className="w-8 h-8 text-blue-400" />
             <div>
-              <h1 className="text-xl font-bold tracking-tight">SIACT <span className="font-light text-slate-400">| Analisador de Prescrição</span></h1>
+              <h1 className="text-xl font-bold tracking-tight">
+                {data.processNumber ? `Processo: ${data.processNumber}` : 'SIACT - Analisador de Prescrição'}
+              </h1>
               <p className="text-[10px] text-slate-500">v3.14 - Atualizado</p>
               <p className="text-xs text-slate-400">IN TCU nº 98/2024 & Portaria TCU nº 121/2025</p>
             </div>
@@ -1019,6 +1045,39 @@ function App() {
                 Cancelar
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {/* Access Code Overlay */}
+      {!isAuthorized && (
+        <div className="fixed inset-0 bg-slate-900 z-[300] flex items-center justify-center p-4">
+          <div className="bg-white p-8 rounded-2xl shadow-2xl max-w-md w-full text-center">
+            <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-6">
+              <Lock className="w-8 h-8 text-blue-600" />
+            </div>
+            <h2 className="text-2xl font-bold text-slate-800 mb-2">Acesso Restrito</h2>
+            <p className="text-slate-500 mb-8">
+              Este sistema está em fase de testes para um grupo selecionado. Por favor, insira o código de acesso fornecido.
+            </p>
+            <div className="space-y-4">
+              <input 
+                type="password"
+                placeholder="Código de Acesso"
+                className="w-full p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-center text-lg tracking-widest"
+                value={accessCodeInput}
+                onChange={e => setAccessCodeInput(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && handleAccessSubmit()}
+              />
+              <button 
+                onClick={handleAccessSubmit}
+                className="w-full bg-blue-600 text-white py-3 rounded-lg font-bold hover:bg-blue-700 transition shadow-lg"
+              >
+                Entrar no Sistema
+              </button>
+            </div>
+            <p className="mt-8 text-xs text-slate-400">
+              SIACT-MROSC © 2026 - Sistema Inteligente de Apoio à Análise
+            </p>
           </div>
         </div>
       )}

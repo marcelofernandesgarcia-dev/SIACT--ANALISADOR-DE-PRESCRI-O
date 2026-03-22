@@ -1,8 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Send, User, Bot, Loader2, MessageSquare } from 'lucide-react';
+import { Send, Bot, Loader2, MessageSquare } from 'lucide-react';
 import { ChatMessage, ProcessData, FinalAnalysis } from '../types';
 import { createChatSession } from '../services/geminiService';
-import { Chat } from "@google/genai";
 
 interface ChatProps {
   data: ProcessData;
@@ -20,7 +19,7 @@ const ChatInterface: React.FC<ChatProps> = ({ data, analysis }) => {
   ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [chatSession, setChatSession] = useState<Chat | null>(null);
+  const [chatSession, setChatSession] = useState<any | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Initialize chat session when data loads
@@ -64,12 +63,12 @@ const ChatInterface: React.FC<ChatProps> = ({ data, analysis }) => {
         timestamp: new Date()
       };
       setMessages(prev => [...prev, modelMsg]);
-    } catch (error) {
+    } catch (error: any) {
       console.error(error);
       setMessages(prev => [...prev, {
         id: Date.now().toString(),
         role: 'model',
-        text: "Desculpe, ocorreu um erro ao comunicar com o Gemini.",
+        text: "Desculpe, ocorreu um erro ao comunicar com o servidor. Verifique sua conexão ou tente novamente.",
         timestamp: new Date()
       }]);
     } finally {
@@ -82,6 +81,18 @@ const ChatInterface: React.FC<ChatProps> = ({ data, analysis }) => {
       <div className="flex flex-col items-center justify-center h-full text-slate-400 p-8">
         <MessageSquare className="w-12 h-12 mb-2 opacity-20" />
         <p>Carregue um processo ou preencha os dados para iniciar o chat.</p>
+      </div>
+    );
+  }
+
+  if (!chatSession) {
+    return (
+      <div className="flex flex-col items-center justify-center h-[600px] bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
+        <Loader2 className="w-12 h-12 mb-4 text-blue-600 animate-spin" />
+        <h3 className="text-lg font-bold text-slate-800 mb-2">Inicializando Assistente...</h3>
+        <p className="text-sm text-slate-600">
+          Preparando o contexto do processo para o chat interativo.
+        </p>
       </div>
     );
   }
