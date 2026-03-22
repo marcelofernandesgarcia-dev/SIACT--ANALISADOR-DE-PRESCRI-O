@@ -1,0 +1,291 @@
+import { ProcessData, ProcessEvent, AnalysisStepResult, AnalysisStatus, FinalAnalysis, EventType } from '../types';
+import { TCU_CONFIG } from '../constants';
+
+// Helper to parse date strings (YYYY-MM-DD)
+const parseDate = (dateStr: string): Date => {
+  if (!dateStr) return new Date();
+  const d = new Date(dateStr + 'T00:00:00');
+  return isNaN(d.getTime()) ? new Date() : d;
+};
+
+const safeLocaleCompare = (d1?: string, d2?: string) => {
+  return (d1 || '').localeCompare(d2 || '');
+};
+
+const daysBetween = (d1: Date, d2: Date): number => {
+  const diffTime = Math.abs(d2.getTime() - d1.getTime());
+  return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+};
+
+const yearsBetween = (d1: Date, d2: Date): number => {
+  return daysBetween(d1, d2) / 365.25;
+};
+
+export const formatTimeGap = (d1: Date, d2: Date): string => {
+  let start = new Date(d1);
+  let end = new Date(d2);
+  
+  if (start > end) {
+    [start, end] = [end, start];
+  }
+
+  let years = end.getFullYear() - start.getFullYear();
+  let months = end.getMonth() - start.getMonth();
+  let days = end.getDate() - start.getDate();
+
+  if (days < 0) {
+    months--;
+    // Get days in previous month
+    const prevMonth = new Date(end.getFullYear(), end.getMonth(), 0);
+    days += prevMonth.getDate();
+  }
+
+  if (months < 0) {
+    years--;
+    months += 12;
+  }
+
+  const parts = [];
+  if (years > 0) parts.push(`${years} ${years === 1 ? 'ano' : 'anos'}`);
+  if (months > 0) parts.push(`${months} ${months === 1 ? 'mês' : 'meses'}`);
+  if (days > 0) parts.push(`${days} ${days === 1 ? 'dia' : 'dias'}`);
+  
+  if (parts.length === 0) return "0 dias";
+  
+  if (parts.length === 1) return parts[0];
+  const last = parts.pop();
+  return `${parts.join(', ')} e ${last}`;
+};
+
+// Step 1: Admissibility
+export const checkAdmissibility = (data: ProcessData): AnalysisStepResult => {
+  const details: string[] = [];
+  let passed = true;
+
+  // 1. Materiality
+  if (data.debtValue < TCU_CONFIG.MATERIALITY_THRESHOLD) {
+    passed = false;
+    details.push(`Valor do débito (R$ ${data.debtValue.toLocaleString('pt-BR')}) inferior ao limite de alçada (R$ ${TCU_CONFIG.MATERIALITY_THRESHOLD.toLocaleString('pt-BR')}).`);
+  } else {
+    details.push(`Materialidade atendida (> R$ ${TCU_CONFIG.MATERIALITY_THRESHOLD.toLocaleString('pt-BR')}).`);
+  }
+
+  // 2. Temporality (Time between Fact and First Citation/Order)
+  // Finding the first citation or order of citation
+  const firstInterruptive = data.events
+    .filter(e => e.type === EventType.CITACAO || e.type === EventType.OUTRO_MARCO) // Simplified
+    .sort((a, b) => safeLocaleCompare(a.date, b.date))[0];
+
+  const factDate = parseDate(data.dateOfFact);
+  const prescriptionStartDate = data.prescriptionStartDate ? parseDate(data.prescriptionStartDate) : factDate;
+  const now = new Date();
+  
+  // If no interruptive event yet, compare with Now
+  const comparisonDate = firstInterruptive ? parseDate(firstInterruptive.date) : now;
+  const yearsElapsed = yearsBetween(prescriptionStartDate, comparisonDate);
+
+  if (yearsElapsed > TCU_CONFIG.TEMPORALITY_LIMIT_YEARS) {
+    passed = false;
+    details.push(`Temporalidade excedida: ${formatTimeGap(prescriptionStartDate, comparisonDate)} entre o marco inicial (${data.prescriptionStartDate || data.dateOfFact}) e primeira medida interruptiva.`);
+  } else {
+    details.push(`Temporalidade OK: ${formatTimeGap(prescriptionStartDate, comparisonDate)} desde o marco inicial.`);
+  }
+
+  if (data.isTCE) {
+    details.push("Processo em fase de Tomada de Contas Especial (TCE).");
+  } else {
+    details.push("Processo em fase prévia à instauração de TCE.");
+  }
+
+  return {
+    stepName: "Admissibilidade",
+    passed: passed,
+    details,
+    status: passed ? AnalysisStatus.APPROVED : AnalysisStatus.REJECTED
+  };
+};
+
+// Step 2: Prescription
+export const checkPrescription = (data: ProcessData): AnalysisStepResult => {
+  const details: string[] = [];
+  let isPrescribed = false;
+
+  // Sort events
+  const sortedEvents = [...data.events]
+    .filter(e => e.isInterruptive && e.date) // Only consider interruptive events for Principal Prescription
+    .sort((a, b) => safeLocaleCompare(a.date, b.date));
+
+  // Add Prescription Start Date as start point if not in events
+  const startDateStr = data.prescriptionStartDate || data.dateOfFact;
+  let timeline = [{ date: startDateStr, type: 'INÍCIO_PRESCRIÇÃO' } as any, ...sortedEvents];
+  
+  // 2.1 Principal Prescription (5 years between events)
+  for (let i = 0; i < timeline.length - 1; i++) {
+    const current = timeline[i];
+    const next = timeline[i+1];
+    const diff = yearsBetween(parseDate(current.date), parseDate(next.date));
+
+    if (diff > TCU_CONFIG.PRESCRIPTION_MAIN_YEARS) {
+      isPrescribed = true;
+      details.push(`PRESCRIÇÃO PRINCIPAL: Hiato de ${formatTimeGap(parseDate(current.date), parseDate(next.date))} entre ${current.date} e ${next.date}.`);
+    }
+  }
+
+  // Check from last event to NOW
+  if (timeline.length > 0) {
+    const lastEvent = timeline[timeline.length - 1];
+    const now = new Date();
+    const diffToNow = yearsBetween(parseDate(lastEvent.date), now);
+    if (diffToNow > TCU_CONFIG.PRESCRIPTION_MAIN_YEARS) {
+      isPrescribed = true;
+      details.push(`PRESCRIÇÃO PRINCIPAL: Hiato de ${formatTimeGap(parseDate(lastEvent.date), now)} desde o último marco (${lastEvent.date}).`);
+    }
+  }
+
+  // 2.2 Intercurrent Prescription (3 years of paralysis)
+  // Requires analyzing ALL events (including mero expediente) to find gaps where process stalled.
+  // For this V1, we simplify: we look for gaps in the full event list (including non-interruptive)
+  const allEvents = [...data.events]
+    .filter(e => e.date)
+    .sort((a, b) => safeLocaleCompare(a.date, b.date));
+  for (let i = 0; i < allEvents.length - 1; i++) {
+     const current = allEvents[i];
+     const next = allEvents[i+1];
+     const diff = yearsBetween(parseDate(current.date), parseDate(next.date));
+     
+     // Simplification: In reality, strict Intercurrent logic is complex (pending decision vs processing).
+     // Here we warn if a gap > 3y exists in the absolute timeline.
+     if (diff > TCU_CONFIG.PRESCRIPTION_INTERCURRENT_YEARS) {
+       details.push(`ALERTA PRESCRIÇÃO INTERCORRENTE: Processo parado por ${formatTimeGap(parseDate(current.date), parseDate(next.date))} entre ${current.date} e ${next.date}.`);
+       // Note: Depending on interpretation, this might assume prescription. We will flag it.
+       isPrescribed = true; 
+     }
+  }
+
+  if (!isPrescribed) {
+    details.push("Não foram identificados hiatos superiores aos prazos legais.");
+  }
+
+  return {
+    stepName: "Prescrição",
+    passed: !isPrescribed, // Passed means NOT prescribed
+    details,
+    status: isPrescribed ? AnalysisStatus.PRESCRIBED : AnalysisStatus.NOT_PRESCRIBED
+  };
+};
+
+// Step 3: Análise e Validação
+export const checkValidation = (data: ProcessData): AnalysisStepResult => {
+  const details: string[] = [];
+  const hasTCUJudgment = data.events.some(e => 
+    e.type === EventType.DECISAO_CONDENATORIA || 
+    e.description.toLowerCase().includes("acórdão") ||
+    e.description.toLowerCase().includes("julgado")
+  );
+
+  if (hasTCUJudgment) {
+    const lastJudgment = [...data.events]
+      .filter(e => e.type === EventType.DECISAO_CONDENATORIA || e.description.toLowerCase().includes("acórdão"))
+      .sort((a, b) => safeLocaleCompare(a.date, b.date))
+      .pop();
+    
+    details.push(`Processo já julgado pelo TCU. Último julgado identificado em ${lastJudgment?.date}.`);
+    details.push(`Observação: ${lastJudgment?.description.substring(0, 100)}...`);
+  } else {
+    details.push("Não foram identificados julgamentos definitivos pelo TCU nos documentos anexados.");
+  }
+
+  details.push("SOLICITAÇÃO DE INTERVENÇÃO HUMANA: Validar se o último acórdão reflete a situação atual do responsável.");
+
+  return {
+    stepName: "Análise e Validação",
+    passed: true,
+    details,
+    status: AnalysisStatus.PENDING
+  };
+};
+
+// Step 4: BAP (Baixo Valor)
+export const checkBAPEligibility = (data: ProcessData, admissibility: AnalysisStepResult, prescription: AnalysisStepResult): AnalysisStepResult => {
+  const details: string[] = [];
+  let eligible = false;
+
+  // 1. Régua de Valores (Page 3)
+  const BAP_MAX = (TCU_CONFIG as any).BAP_MAX_VALUE || 6000000;
+  const ALCADA = TCU_CONFIG.MATERIALITY_THRESHOLD;
+  const AUTOMATIC_LIMIT = 20000;
+
+  if (data.debtValue < AUTOMATIC_LIMIT) {
+    details.push(`VALOR < R$ 20k: Arquivamento automático pelo sistema e-TCE.`);
+    eligible = true;
+  } else if (data.debtValue < ALCADA) {
+    details.push(`VALOR ENTRE R$ 20k e R$ 120k: Débito inferior. Fica no sistema para consolidação por CPF/CNPJ.`);
+    eligible = true;
+  } else if (data.debtValue <= BAP_MAX) {
+    details.push(`VALOR ENTRE R$ 120k e R$ 6M: Limite de Alçada (Vira TCE) ou Elegível para o BAP se houver prescrição.`);
+  } else {
+    details.push(`VALOR > R$ 6M: PROIBIDO NO BAP. Exige envio obrigatório como TCE ao Tribunal.`);
+    return {
+      stepName: "BAP (Baixo Valor)",
+      passed: false,
+      details,
+      status: AnalysisStatus.REJECTED
+    };
+  }
+
+  // 2. Filtro Normativo (Funil - Page 8)
+  const isParalyzedMoreThan5Years = prescription.status === AnalysisStatus.PRESCRIBED;
+  const originalDeadlineDate = data.originalDeadline ? parseDate(data.originalDeadline) : null;
+  const deadlineLimit = new Date('2024-12-31T00:00:00');
+  const isDeadlineBeforeLimit = originalDeadlineDate ? originalDeadlineDate < deadlineLimit : true; // Default true if not found for safety
+
+  if (!isParalyzedMoreThan5Years) {
+    details.push("IMPEDIMENTO: Processo não possui paralisação superior a 5 anos.");
+  }
+
+  if (!isDeadlineBeforeLimit) {
+    details.push(`IMPEDIMENTO: Prazo original de prestação de contas (${data.originalDeadline}) é posterior a 31/12/2024.`);
+  }
+
+  if (data.hasCGUCertification) {
+    details.push("IMPEDIMENTO: Processo já submetido à CGU para certificação.");
+  }
+
+  if (data.hasConsensualSolution) {
+    details.push("IMPEDIMENTO: Histórico de acordo de solução consensual falho ou fiscalização externa.");
+  }
+
+  // Final Eligibility
+  eligible = isParalyzedMoreThan5Years && 
+             isDeadlineBeforeLimit && 
+             !data.hasCGUCertification && 
+             !data.hasConsensualSolution &&
+             data.debtValue <= BAP_MAX;
+
+  if (eligible) {
+    details.push("ELEGÍVEL PARA A PLANILHA BAP: Atende a todos os critérios do Funil Normativo (IN 98/2024).");
+  } else if (!eligible && isParalyzedMoreThan5Years && data.debtValue <= BAP_MAX) {
+    details.push("NÃO ELEGÍVEL PARA BAP: Apesar da prescrição, um ou mais critérios do funil não foram atendidos. Instaurar TCE normal.");
+  }
+
+  return {
+    stepName: "BAP (Baixo Valor)",
+    passed: eligible,
+    details,
+    status: eligible ? AnalysisStatus.BAP_ELIGIBLE : AnalysisStatus.REJECTED
+  };
+};
+
+export const runFullAnalysis = (data: ProcessData): FinalAnalysis => {
+  const admissibility = checkAdmissibility(data);
+  const prescription = checkPrescription(data);
+  const validation = checkValidation(data);
+  const bap = checkBAPEligibility(data, admissibility, prescription);
+
+  return {
+    admissibility,
+    prescription,
+    validation,
+    bapEligibility: bap
+  };
+};
