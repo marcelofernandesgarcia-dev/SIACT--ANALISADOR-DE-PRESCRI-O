@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Send, Bot, Loader2, MessageSquare } from 'lucide-react';
+import { Send, User, Bot, Loader2, MessageSquare, Lock } from 'lucide-react';
 import { ChatMessage, ProcessData, FinalAnalysis } from '../types';
 import { createChatSession } from '../services/geminiService';
+import { Chat } from "@google/genai";
 
 interface ChatProps {
   data: ProcessData;
@@ -19,12 +20,36 @@ const ChatInterface: React.FC<ChatProps> = ({ data, analysis }) => {
   ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [chatSession, setChatSession] = useState<any | null>(null);
+  const [chatSession, setChatSession] = useState<Chat | null>(null);
+  const [hasKey, setHasKey] = useState<boolean | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // Initialize chat session when data loads
+  // Check if API key is selected
   useEffect(() => {
-    if (data.processNumber && analysis) {
+    const checkKey = async () => {
+      const win = window as any;
+      if (win.aistudio?.hasSelectedApiKey) {
+        const selected = await win.aistudio.hasSelectedApiKey();
+        setHasKey(selected);
+      } else {
+        // Fallback for dev or if aistudio is not defined
+        setHasKey(true);
+      }
+    };
+    checkKey();
+  }, []);
+
+  const handleOpenKeyDialog = async () => {
+    const win = window as any;
+    if (win.aistudio?.openSelectKey) {
+      await win.aistudio.openSelectKey();
+      setHasKey(true); // Assume success as per guidelines
+    }
+  };
+
+  // Initialize chat session when data loads and key is available
+  useEffect(() => {
+    if (data.processNumber && analysis && hasKey) {
       try {
         const session = createChatSession(data, analysis);
         setChatSession(session);
@@ -32,7 +57,7 @@ const ChatInterface: React.FC<ChatProps> = ({ data, analysis }) => {
         console.error("Failed to init chat", e);
       }
     }
-  }, [data, analysis]);
+  }, [data, analysis, hasKey]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -65,12 +90,26 @@ const ChatInterface: React.FC<ChatProps> = ({ data, analysis }) => {
       setMessages(prev => [...prev, modelMsg]);
     } catch (error: any) {
       console.error(error);
-      setMessages(prev => [...prev, {
-        id: Date.now().toString(),
-        role: 'model',
-        text: "Desculpe, ocorreu um erro ao comunicar com o servidor. Verifique sua conexão ou tente novamente.",
-        timestamp: new Date()
-      }]);
+      const isKeyError = error.message?.includes("Requested entity was not found") || 
+                         error.message?.includes("API_KEY_INVALID");
+      
+      if (isKeyError) {
+        setHasKey(false);
+        setChatSession(null);
+        setMessages(prev => [...prev, {
+          id: Date.now().toString(),
+          role: 'model',
+          text: "A chave de API parece ser inválida ou expirou. Por favor, selecione uma nova chave.",
+          timestamp: new Date()
+        }]);
+      } else {
+        setMessages(prev => [...prev, {
+          id: Date.now().toString(),
+          role: 'model',
+          text: "Desculpe, ocorreu um erro ao comunicar com o Gemini. Verifique sua conexão ou tente novamente.",
+          timestamp: new Date()
+        }]);
+      }
     } finally {
       setLoading(false);
     }
@@ -81,6 +120,27 @@ const ChatInterface: React.FC<ChatProps> = ({ data, analysis }) => {
       <div className="flex flex-col items-center justify-center h-full text-slate-400 p-8">
         <MessageSquare className="w-12 h-12 mb-2 opacity-20" />
         <p>Carregue um processo ou preencha os dados para iniciar o chat.</p>
+      </div>
+    );
+  }
+
+  if (hasKey === false) {
+    return (
+      <div className="flex flex-col items-center justify-center h-[600px] bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
+        <Lock className="w-12 h-12 mb-4 text-amber-500" />
+        <h3 className="text-lg font-bold text-slate-800 mb-2">Chave de API Necessária</h3>
+        <p className="text-sm text-slate-600 mb-6 max-w-md">
+          Para utilizar o Chat Assistente com o modelo Gemini Pro, é necessário selecionar uma chave de API válida.
+        </p>
+        <button
+          onClick={handleOpenKeyDialog}
+          className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-lg font-bold transition flex items-center gap-2"
+        >
+          Selecionar Chave de API
+        </button>
+        <p className="mt-4 text-[10px] text-slate-400">
+          Consulte a <a href="https://ai.google.dev/gemini-api/docs/billing" target="_blank" rel="noreferrer" className="underline">documentação de faturamento</a> para mais detalhes.
+        </p>
       </div>
     );
   }

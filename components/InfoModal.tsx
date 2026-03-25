@@ -5,9 +5,10 @@ import { motion, AnimatePresence } from 'framer-motion';
 interface InfoModalProps {
   isOpen: boolean;
   onClose: () => void;
+  showCloseButton?: boolean;
 }
 
-const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose }) => {
+const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose, showCloseButton = true }) => {
   if (!isOpen) return null;
 
   return (
@@ -27,20 +28,44 @@ const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose }) => {
               </div>
               <div>
                 <h2 className="text-xl font-bold text-slate-800">Informações do Sistema</h2>
-                <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold">Guia de Utilização e Normativos</p>
+                <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold">Guia de Utilização | IN 98/24 & Portaria 121/25</p>
               </div>
             </div>
-            <button 
-              onClick={onClose}
-              className="p-2 hover:bg-slate-200 rounded-full transition-colors text-slate-400 hover:text-slate-600"
-            >
-              <X className="w-6 h-6" />
-            </button>
+            {showCloseButton && (
+              <button 
+                onClick={onClose}
+                className="p-2 hover:bg-slate-200 rounded-full transition-colors text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-6 h-6" />
+              </button>
+            )}
           </div>
 
           {/* Content */}
           <div className="flex-1 overflow-y-auto p-8 space-y-10">
             
+            {/* Context/Background Section */}
+            <section>
+              <div className="flex items-center gap-2 mb-4">
+                <BookOpen className="w-6 h-6 text-blue-600" />
+                <h3 className="text-lg font-bold text-slate-800">Contexto / Background do Sistema</h3>
+              </div>
+              <div className="bg-slate-50 p-6 rounded-xl border border-slate-200 text-slate-700 text-sm space-y-4">
+                <p>
+                  O <strong>SIACT - Analisador de Prescrição</strong> foi desenvolvido para atuar como um assistente jurídico especializado e auditor sênior, com foco exclusivo na análise da ocorrência de <strong>PRESCRIÇÃO (Principal e Intercorrente)</strong> e na <strong>ADMISSIBILIDADE</strong> em processos de Tomada de Contas Especial (TCE) ou processos administrativos de apuração de dano ao erário.
+                </p>
+                <div>
+                  <h4 className="font-bold text-slate-800 mb-2">Base Normativa Estrita:</h4>
+                  <ul className="list-disc pl-5 space-y-1">
+                    <li><strong>Lei nº 9.873/1999:</strong> Prazos para o exercício de ação punitiva.</li>
+                    <li><strong>Resolução TCU nº 344/2022:</strong> Regulamentação da prescrição principal e intercorrente.</li>
+                    <li><strong>IN TCU nº 98/2024:</strong> Critérios de materialidade e admissibilidade.</li>
+                    <li><strong>Portaria TCU nº 121/2025:</strong> Procedimentos para o Banco de Arquivamento (BAP).</li>
+                  </ul>
+                </div>
+              </div>
+            </section>
+
             {/* Objective Section */}
             <section>
               <div className="flex items-center gap-2 mb-4">
@@ -132,20 +157,20 @@ const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose }) => {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                 <div className="border-l-2 border-blue-500 pl-4 py-1">
-                  <p className="font-bold text-white">IN TCU nº 98/2024</p>
-                  <p className="text-xs opacity-70">Critérios de materialidade e admissibilidade.</p>
+                  <p className="font-bold text-white">Lei nº 9.873/1999</p>
+                  <p className="text-xs opacity-70">Prazos para o exercício de ação punitiva.</p>
                 </div>
                 <div className="border-l-2 border-blue-500 pl-4 py-1">
                   <p className="font-bold text-white">Resolução TCU nº 344/2022</p>
                   <p className="text-xs opacity-70">Regulamentação da prescrição principal e intercorrente.</p>
                 </div>
                 <div className="border-l-2 border-blue-500 pl-4 py-1">
-                  <p className="font-bold text-white">Lei nº 9.873/1999</p>
-                  <p className="text-xs opacity-70">Prazos para o exercício de ação punitiva.</p>
+                  <p className="font-bold text-white">IN TCU nº 98/2024</p>
+                  <p className="text-xs opacity-70">Critérios de materialidade e admissibilidade.</p>
                 </div>
                 <div className="border-l-2 border-blue-500 pl-4 py-1">
-                  <p className="font-bold text-white">Acórdão TCU nº 1.085/2023</p>
-                  <p className="text-xs opacity-70">Jurisprudência sobre marcos interruptivos.</p>
+                  <p className="font-bold text-white">Portaria TCU nº 121/2025</p>
+                  <p className="text-xs opacity-70">Procedimentos para o Banco de Arquivamento (BAP).</p>
                 </div>
               </div>
             </section>

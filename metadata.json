@@ -1,5 +1,5 @@
 {
-  "name": "SIACT - Analisador de Prescrição v3.14",
-  "description": "Sistema Inteligente de Análise de Contas e Transferências - Módulo de Prescrição e Admissibilidade (IN TCU 98/2024).",
+  "name": "SIACT - Analisador de Prescrição v5.0_25_03",
+  "description": "Sistema Inteligente de Análise de Contas e Transferências - Módulo de Prescrição e Admissibilidade (IN TCU 98/2024) com Suporte a Processos Antigos via OCR Profundo (Tesseract.js).",
   "requestFramePermissions": []
 }

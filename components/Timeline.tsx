@@ -2,7 +2,7 @@ import React from 'react';
 import { ProcessEvent, EventType } from '../types';
 import { EVENT_LABELS, TCU_CONFIG } from '../constants';
 import { formatTimeGap } from '../utils/analisadorPrescricao';
-import { AlertCircle, CheckCircle2, FileText, Gavel, Mail, Archive, Clock, AlertTriangle } from 'lucide-react';
+import { AlertCircle, CheckCircle2, FileText, Gavel, Mail, Archive, Clock, AlertTriangle, ShieldCheck, BookOpen } from 'lucide-react';
 
 interface TimelineProps {
   events: ProcessEvent[];
@@ -113,10 +113,17 @@ const Timeline: React.FC<TimelineProps> = ({ events, factDate, prescriptionStart
                 </div>
                 <p className="text-sm text-slate-800 font-medium">{event.description}</p>
                 {event.location && (
-                  <p className="text-xs text-slate-500 mt-1 flex items-center gap-1 bg-slate-50 px-2 py-1 rounded w-fit border border-slate-100">
-                    <FileText className="w-3 h-3" />
-                    {event.location}
-                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {event.location.split('|').map((part, i) => (
+                      <span key={i} className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-1 rounded border border-slate-200 flex items-center gap-1">
+                        {part.toLowerCase().includes('sei') ? <ShieldCheck className="w-3 h-3 text-blue-500" /> : 
+                         part.toLowerCase().includes('pág') || part.toLowerCase().includes('fl') ? <BookOpen className="w-3 h-3 text-emerald-500" /> : 
+                         part.includes('⚠️') ? <AlertTriangle className="w-3 h-3 text-amber-500" /> :
+                         <FileText className="w-3 h-3 text-slate-400" />}
+                        {part.trim()}
+                      </span>
+                    ))}
+                  </div>
                 )}
               </div>
               <div className="mt-2 sm:mt-0 text-right">

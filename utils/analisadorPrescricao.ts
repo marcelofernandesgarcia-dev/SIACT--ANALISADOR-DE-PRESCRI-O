@@ -58,16 +58,16 @@ export const formatTimeGap = (d1: Date, d2: Date): string => {
 };
 
 // Step 1: Admissibility
-export const checkAdmissibility = (data: ProcessData): AnalysisStepResult => {
+export const checkAdmissibility = (data: ProcessData, config: typeof TCU_CONFIG = TCU_CONFIG): AnalysisStepResult => {
   const details: string[] = [];
   let passed = true;
 
   // 1. Materiality
-  if (data.debtValue < TCU_CONFIG.MATERIALITY_THRESHOLD) {
+  if (data.debtValue < config.MATERIALITY_THRESHOLD) {
     passed = false;
-    details.push(`Valor do débito (R$ ${data.debtValue.toLocaleString('pt-BR')}) inferior ao limite de alçada (R$ ${TCU_CONFIG.MATERIALITY_THRESHOLD.toLocaleString('pt-BR')}).`);
+    details.push(`Valor do débito (R$ ${data.debtValue.toLocaleString('pt-BR')}) inferior ao limite de alçada (R$ ${config.MATERIALITY_THRESHOLD.toLocaleString('pt-BR')}).`);
   } else {
-    details.push(`Materialidade atendida (> R$ ${TCU_CONFIG.MATERIALITY_THRESHOLD.toLocaleString('pt-BR')}).`);
+    details.push(`Materialidade atendida (> R$ ${config.MATERIALITY_THRESHOLD.toLocaleString('pt-BR')}).`);
   }
 
   // 2. Temporality (Time between Fact and First Citation/Order)
@@ -84,7 +84,7 @@ export const checkAdmissibility = (data: ProcessData): AnalysisStepResult => {
   const comparisonDate = firstInterruptive ? parseDate(firstInterruptive.date) : now;
   const yearsElapsed = yearsBetween(prescriptionStartDate, comparisonDate);
 
-  if (yearsElapsed > TCU_CONFIG.TEMPORALITY_LIMIT_YEARS) {
+  if (yearsElapsed > config.TEMPORALITY_LIMIT_YEARS) {
     passed = false;
     details.push(`Temporalidade excedida: ${formatTimeGap(prescriptionStartDate, comparisonDate)} entre o marco inicial (${data.prescriptionStartDate || data.dateOfFact}) e primeira medida interruptiva.`);
   } else {
@@ -106,7 +106,7 @@ export const checkAdmissibility = (data: ProcessData): AnalysisStepResult => {
 };
 
 // Step 2: Prescription
-export const checkPrescription = (data: ProcessData): AnalysisStepResult => {
+export const checkPrescription = (data: ProcessData, config: typeof TCU_CONFIG = TCU_CONFIG): AnalysisStepResult => {
   const details: string[] = [];
   let isPrescribed = false;
 
@@ -125,7 +125,7 @@ export const checkPrescription = (data: ProcessData): AnalysisStepResult => {
     const next = timeline[i+1];
     const diff = yearsBetween(parseDate(current.date), parseDate(next.date));
 
-    if (diff > TCU_CONFIG.PRESCRIPTION_MAIN_YEARS) {
+    if (diff > config.PRESCRIPTION_MAIN_YEARS) {
       isPrescribed = true;
       details.push(`PRESCRIÇÃO PRINCIPAL: Hiato de ${formatTimeGap(parseDate(current.date), parseDate(next.date))} entre ${current.date} e ${next.date}.`);
     }
@@ -136,7 +136,7 @@ export const checkPrescription = (data: ProcessData): AnalysisStepResult => {
     const lastEvent = timeline[timeline.length - 1];
     const now = new Date();
     const diffToNow = yearsBetween(parseDate(lastEvent.date), now);
-    if (diffToNow > TCU_CONFIG.PRESCRIPTION_MAIN_YEARS) {
+    if (diffToNow > config.PRESCRIPTION_MAIN_YEARS) {
       isPrescribed = true;
       details.push(`PRESCRIÇÃO PRINCIPAL: Hiato de ${formatTimeGap(parseDate(lastEvent.date), now)} desde o último marco (${lastEvent.date}).`);
     }
@@ -155,7 +155,7 @@ export const checkPrescription = (data: ProcessData): AnalysisStepResult => {
      
      // Simplification: In reality, strict Intercurrent logic is complex (pending decision vs processing).
      // Here we warn if a gap > 3y exists in the absolute timeline.
-     if (diff > TCU_CONFIG.PRESCRIPTION_INTERCURRENT_YEARS) {
+     if (diff > config.PRESCRIPTION_INTERCURRENT_YEARS) {
        details.push(`ALERTA PRESCRIÇÃO INTERCORRENTE: Processo parado por ${formatTimeGap(parseDate(current.date), parseDate(next.date))} entre ${current.date} e ${next.date}.`);
        // Note: Depending on interpretation, this might assume prescription. We will flag it.
        isPrescribed = true; 
@@ -175,7 +175,7 @@ export const checkPrescription = (data: ProcessData): AnalysisStepResult => {
 };
 
 // Step 3: Análise e Validação
-export const checkValidation = (data: ProcessData): AnalysisStepResult => {
+export const checkValidation = (data: ProcessData, config: typeof TCU_CONFIG = TCU_CONFIG): AnalysisStepResult => {
   const details: string[] = [];
   const hasTCUJudgment = data.events.some(e => 
     e.type === EventType.DECISAO_CONDENATORIA || 
@@ -206,13 +206,13 @@ export const checkValidation = (data: ProcessData): AnalysisStepResult => {
 };
 
 // Step 4: BAP (Baixo Valor)
-export const checkBAPEligibility = (data: ProcessData, admissibility: AnalysisStepResult, prescription: AnalysisStepResult): AnalysisStepResult => {
+export const checkBAPEligibility = (data: ProcessData, admissibility: AnalysisStepResult, prescription: AnalysisStepResult, config: typeof TCU_CONFIG = TCU_CONFIG): AnalysisStepResult => {
   const details: string[] = [];
   let eligible = false;
 
   // 1. Régua de Valores (Page 3)
-  const BAP_MAX = (TCU_CONFIG as any).BAP_MAX_VALUE || 6000000;
-  const ALCADA = TCU_CONFIG.MATERIALITY_THRESHOLD;
+  const BAP_MAX = (config as any).BAP_MAX_VALUE || 6000000;
+  const ALCADA = config.MATERIALITY_THRESHOLD;
   const AUTOMATIC_LIMIT = 20000;
 
   if (data.debtValue < AUTOMATIC_LIMIT) {
@@ -276,11 +276,18 @@ export const checkBAPEligibility = (data: ProcessData, admissibility: AnalysisSt
   };
 };
 
-export const runFullAnalysis = (data: ProcessData): FinalAnalysis => {
-  const admissibility = checkAdmissibility(data);
-  const prescription = checkPrescription(data);
-  const validation = checkValidation(data);
-  const bap = checkBAPEligibility(data, admissibility, prescription);
+export const runFullAnalysis = (data: ProcessData, adminSettings?: any): FinalAnalysis => {
+  // Apply admin overrides to TCU_CONFIG if present
+  const effectiveConfig = { ...TCU_CONFIG };
+  if (adminSettings) {
+    if (adminSettings.IN_98_2024_ALCADA) effectiveConfig.MATERIALITY_THRESHOLD = adminSettings.IN_98_2024_ALCADA;
+    // Add more overrides as needed
+  }
+
+  const admissibility = checkAdmissibility(data, effectiveConfig);
+  const prescription = checkPrescription(data, effectiveConfig);
+  const validation = checkValidation(data, effectiveConfig);
+  const bap = checkBAPEligibility(data, admissibility, prescription, effectiveConfig);
 
   return {
     admissibility,

@@ -22,6 +22,8 @@ export interface PDFMetadata {
   title?: string;
   author?: string;
   creationDate?: string;
+  pageCount?: number;
+  fileName?: string;
 }
 
 export interface ProcessData {
@@ -39,6 +41,12 @@ export interface ProcessData {
   originalDeadline?: string; // Prazo original de prestação de contas (YYYY-MM-DD)
   hasCGUCertification?: boolean; // Se já foi submetido à CGU
   hasConsensualSolution?: boolean; // Se há histórico de solução consensual
+  validationFlags?: {
+    pageRepetition: boolean;
+    materialityMismatch: boolean;
+    borderlineIntercurrent: boolean;
+    requiresHumanReview: boolean;
+  };
   humanSuggestions?: string[]; // Sugestões de conferência manual
   documentSummary?: string; // Resumo da contagem de páginas/documentos conforme prompt mestre
 }

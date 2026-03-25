@@ -98,7 +98,7 @@ const BAPGuideCard: React.FC<BAPGuideCardProps> = ({ onOpenFullGuide }) => {
 
       <div className="bg-slate-100 p-2 text-center border-t border-slate-200">
         <p className="text-[9px] text-slate-500 italic flex items-center justify-center gap-1">
-          <Info className="w-3 h-3" /> Baseado na Resolução TCU 344/2022
+          <Info className="w-3 h-3" /> Baseado na Resolução TCU 344/2022, IN 98/2024 e Portaria 121/2025
         </p>
       </div>
     </motion.div>

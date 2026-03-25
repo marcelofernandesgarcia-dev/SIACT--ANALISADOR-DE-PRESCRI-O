@@ -1,18 +1,20 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ShieldCheck, Plus, Brain, Download, RotateCcw, AlertTriangle, FileUp, Loader2, FileText, MessageCircle, BarChart3, CheckCircle2, Clock, Info, Scale, Save, X, Printer, BookOpen, Lock } from 'lucide-react';
+import { useGoogleLogin, googleLogout, GoogleOAuthProvider } from '@react-oauth/google';
+import { ShieldCheck, Plus, Brain, Download, RotateCcw, AlertTriangle, FileUp, Loader2, FileText, MessageCircle, BarChart3, CheckCircle2, Clock, Info, Scale, Save, X, Printer, BookOpen, UserCheck } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
-import { ProcessData, ProcessEvent, EventType, FinalAnalysis } from './types';
+import { ProcessData, ProcessEvent, EventType, FinalAnalysis, PDFMetadata } from './types';
 import { EVENT_LABELS } from './constants';
 import { runFullAnalysis } from './utils/analisadorPrescricao';
 import { analyzeEventNature, generateLegalOpinion, parseProcessFromPDFText } from './services/geminiService';
-import { extractPDFContent } from './utils/pdfHelpers';
 import { downloadFile, generateTXT, generateHTMLDoc } from './utils/exportHelpers';
+import { extractPDFContent } from './utils/pdfHelpers';
 import Timeline from './components/Timeline';
 import AnalysisResultCard from './components/AnalysisResultCard';
 import ChatInterface from './components/ChatInterface';
 import InfoModal from './components/InfoModal';
 import BAPGuideCard from './components/BAPGuideCard';
+import AdminPanel from './components/AdminPanel';
 
 const INITIAL_DATA: ProcessData = {
   processNumber: '',
@@ -29,8 +31,32 @@ const INITIAL_DATA: ProcessData = {
 
 function App() {
   const [activeTab, setActiveTab] = useState<'analysis' | 'chat'>('analysis');
-  const [isInfoModalOpen, setIsInfoModalOpen] = useState(false);
+  const [isInfoModalOpen, setIsInfoModalOpen] = useState(true);
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
+  const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminLogs, setAdminLogs] = useState<string[]>([]);
+  const [adminSnapshots, setAdminSnapshots] = useState<string[]>([]);
+  const [adminMetadata, setAdminMetadata] = useState<string>(() => {
+    return localStorage.getItem('siact_admin_metadata') || '';
+  });
+
+  useEffect(() => {
+    localStorage.setItem('siact_admin_metadata', adminMetadata);
+  }, [adminMetadata]);
+
+  const handleAdminLogout = () => {
+    googleLogout();
+    setIsAdminAuthenticated(false);
+    setAdminEmail('');
+    setIsAdminPanelOpen(false);
+    setNotification({
+      type: 'info',
+      message: 'Sessão de Administrador encerrada.'
+    });
+  };
+
   const [data, setData] = useState<ProcessData>(INITIAL_DATA);
   const [newEvent, setNewEvent] = useState<Partial<ProcessEvent>>({
     date: '',
@@ -40,38 +66,7 @@ function App() {
   });
   const [analysis, setAnalysis] = useState<FinalAnalysis | null>(null);
   const [loadingAI, setLoadingAI] = useState(false);
-  const [extractingPDF, setExtractingPDF] = useState(false);
-  const [extractionProgress, setExtractionProgress] = useState<{current: number, total: number, fileName: string} | null>(null);
   const [notification, setNotification] = useState<{ message: string; type: 'info' | 'error' | 'success' | 'warning' } | null>(null);
-  const [isAuthorized, setIsAuthorized] = useState(true);
-  const [accessCodeInput, setAccessCodeInput] = useState('');
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // Check for Access Code requirement
-  useEffect(() => {
-    const checkConfig = async () => {
-      try {
-        const res = await fetch('/api/config');
-        const config = await res.json();
-        if (config.requiresAccessCode) {
-          const savedCode = localStorage.getItem('siact_access_code');
-          if (!savedCode) {
-            setIsAuthorized(false);
-          }
-        }
-      } catch (e) {
-        console.error("Failed to fetch config", e);
-      }
-    };
-    checkConfig();
-  }, []);
-
-  const handleAccessSubmit = () => {
-    localStorage.setItem('siact_access_code', accessCodeInput);
-    setIsAuthorized(true);
-    window.location.reload(); // Reload to apply headers
-  };
-
   const cancelRef = useRef(false);
   const notificationTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -91,16 +86,23 @@ function App() {
   // Auto-analyze when data changes (local deterministic)
   useEffect(() => {
     // Trigger analysis if we have at least a process number or events
-    // We want to show results even if some fields like debtValue are still 0
     if (data.processNumber || (data.events && data.events.length > 0)) {
       console.log("[App] Executando análise determinística local...");
-      const result = runFullAnalysis(data);
+      
+      let adminSettings = null;
+      try {
+        if (adminMetadata) adminSettings = JSON.parse(adminMetadata);
+      } catch (e) {
+        console.warn("Erro ao processar metadados de admin:", e);
+      }
+
+      const result = runFullAnalysis(data, adminSettings);
       setAnalysis(prev => ({
         ...result,
         aiParecer: prev?.aiParecer // Keep AI text if exists
       }));
     }
-  }, [data.events, data.debtValue, data.dateOfFact, data.processNumber]);
+  }, [data.events, data.debtValue, data.dateOfFact, data.processNumber, adminMetadata]);
 
   const handleAddEvent = () => {
     if (newEvent.date && newEvent.description) {
@@ -124,6 +126,10 @@ function App() {
   const classifyEventWithAI = async () => {
     if (!newEvent.description) {
       setNotification({ message: "Digite a descrição primeiro.", type: 'warning' });
+      return;
+    }
+    if (!process.env.API_KEY) {
+      setNotification({ message: "Erro de Configuração: API Key não detectada.", type: 'error' });
       return;
     }
 
@@ -152,123 +158,75 @@ function App() {
     setLoadingAI(false);
   };
 
-  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files;
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
     if (!files || files.length === 0) return;
 
-    const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
-    if (!apiKey) {
-      setNotification({ 
-        message: "Erro de Configuração: API Key do Google não encontrada no ambiente. Por favor, selecione uma chave no menu superior.", 
-        type: 'error' 
-      });
+    if (!process.env.API_KEY && !process.env.GEMINI_API_KEY) {
+      setNotification({ message: "Erro de Configuração: API Key não detectada.", type: 'error' });
       return;
     }
 
-    console.log(`[App] Iniciando processamento de ${files.length} arquivos.`);
+    setLoadingAI(true);
     cancelRef.current = false;
+    
     try {
-      setExtractingPDF(true);
-      setExtractionProgress(null);
+      let combinedText = "";
+      let combinedMetadata: PDFMetadata[] = [];
       
-      let combinedText = '';
-      let allMetadata: any[] = [];
-
-      const sortedFiles = Array.from(files as FileList).sort((a, b) => {
-        // Regra de ordenação SIACT: Ano (4 dígitos) e Sequencial (6 dígitos anteriores ao ano)
-        // Exemplo: SEI_72031.001254_2017_45.pdf -> Seq: 001254, Ano: 2017
-        const regex = /\.?(\d{6})_(\d{4})_/;
-        const matchA = a.name.match(regex);
-        const matchB = b.name.match(regex);
-
-        const yearA = matchA ? parseInt(matchA[2]) : (a.name.match(/\d{4}/)?.[0] ? parseInt(a.name.match(/\d{4}/)![0]) : 0);
-        const seqA = matchA ? parseInt(matchA[1]) : 0;
+      for (let i = 0; i < files.length; i++) {
+        if (cancelRef.current) break;
+        const file = files[i];
+        setNotification({ message: `Lendo PDF ${i + 1} de ${files.length}... (${file.name})`, type: 'info' });
         
-        const yearB = matchB ? parseInt(matchB[2]) : (b.name.match(/\d{4}/)?.[0] ? parseInt(b.name.match(/\d{4}/)![0]) : 0);
-        const seqB = matchB ? parseInt(matchB[1]) : 0;
-
-        if (yearA !== yearB) return yearA - yearB;
-        return seqA - seqB;
-      });
-
-      // Processar arquivos sequencialmente para evitar estouro de memória em dispositivos com menos recursos
-      for (const file of sortedFiles) {
-        if (cancelRef.current) throw new Error("Operação cancelada.");
-        
-        console.log(`[App] Extraindo: ${file.name}`);
-        setExtractionProgress({ current: 0, total: 1, fileName: file.name });
-        
-        const result = await extractPDFContent(file, (page, total) => {
-          setExtractionProgress({ current: page, total, fileName: file.name });
+        const { text, metadata } = await extractPDFContent(file, (page, total) => {
+          setNotification({ message: `Lendo PDF ${i + 1}/${files.length} - Página ${page}/${total}`, type: 'info' });
         });
         
-        combinedText += `\n\n--- ARQUIVO: ${file.name} ---\n${result.text}`;
-        allMetadata.push({ ...result.metadata, fileName: file.name });
+        combinedText += `\n\n--- CONTEÚDO DO ARQUIVO: ${file.name} ---\n\n${text}`;
+        combinedMetadata.push(metadata);
       }
 
-      if (cancelRef.current) throw new Error("Operação cancelada pelo usuário.");
-
-      console.log(`[App] Texto total extraído: ${combinedText.length} caracteres. Iniciando IA...`);
-      if (combinedText.length < 100) {
-        throw new Error("O texto extraído dos PDFs é insuficiente para análise. Verifique se os arquivos possuem camada de texto (OCR).");
+      if (cancelRef.current) {
+        setNotification({ message: "Processamento cancelado.", type: 'warning' });
+        return;
       }
-      
-      setExtractionProgress({ current: 0, total: 0, fileName: "Analisando com IA..." });
-      
-      const structuredData = await parseProcessFromPDFText(combinedText);
-      
-      if (cancelRef.current) return;
-      
-      if (!structuredData || (!structuredData.events && !structuredData.processNumber)) {
-        console.error("[App] IA retornou dados vazios:", structuredData);
-        throw new Error("A IA não conseguiu extrair informações úteis dos documentos. O Gemini não identificou marcos processuais claros.");
-      }
-      
-      console.log("[App] Dados estruturados recebidos da IA:", structuredData);
-      
-      const hasEvents = structuredData.events && structuredData.events.length > 0;
 
-      setData(prev => {
-        try {
-          // Fallback para dateOfFact se a IA não encontrar mas houver eventos
-          const finalDateOfFact = structuredData.dateOfFact || (hasEvents ? structuredData.events![0].date : prev.dateOfFact);
-          
-          const newData = {
-            ...prev,
-            ...structuredData,
-            dateOfFact: finalDateOfFact,
-            events: hasEvents ? structuredData.events as ProcessEvent[] : prev.events,
-            pdfMetadata: allMetadata
-          };
-          console.log("[App] Estado 'data' atualizado com sucesso.");
-          return newData;
-        } catch (err) {
-          console.error("[App] Erro ao atualizar estado 'data':", err);
-          return prev;
-        }
+      // Sort metadata by year extracted from filename
+      const extractYear = (filename: string): number => {
+        const match = filename.match(/(?:_|\.|-|\/)((?:19|20)\d{2})(?:_|\.|-|\/|$)/);
+        if (match) return parseInt(match[1], 10);
+        const fallbackMatch = filename.match(/((?:19|20)\d{2})/);
+        if (fallbackMatch) return parseInt(fallbackMatch[1], 10);
+        return 9999;
+      };
+
+      combinedMetadata.sort((a, b) => {
+        const yearA = extractYear(a.fileName || '');
+        const yearB = extractYear(b.fileName || '');
+        return yearA - yearB;
       });
 
-      if (!structuredData.processNumber || structuredData.processNumber === "Não Identificado") {
-        setNotification({ message: "Aviso: A IA não conseguiu identificar o número do processo ou dados básicos. Verifique se o PDF contém texto legível.", type: 'warning' });
-      } else if (structuredData.isAnalysable === false) {
-        setNotification({ message: "Atenção: A IA identificou que os documentos podem não conter dados suficientes para uma análise completa de prescrição.", type: 'warning' });
-      } else if (!hasEvents) {
-        setNotification({ message: "Aviso: O processo foi identificado, mas nenhum marco interruptivo (evento) foi extraído automaticamente. Verifique o documento ou adicione eventos manualmente.", type: 'warning' });
-      } else {
-        setNotification({ message: `${files.length} PDF(s) processado(s)! Dados preenchidos no layout.`, type: 'success' });
-      }
-
+      setNotification({ message: "Analisando conteúdo com IA... Isso pode levar alguns minutos.", type: 'info' });
+      
+      const parsedData = await parseProcessFromPDFText(combinedText, adminMetadata);
+      
+      setData(prev => ({
+        ...prev,
+        ...parsedData,
+        pdfMetadata: combinedMetadata
+      }));
+      
+      setNotification({ message: "Dados extraídos com sucesso!", type: 'success' });
     } catch (error: any) {
-      console.error(error);
-      const msg = error.message.includes("digitalizada") 
-        ? error.message 
-        : "Falha na interpretação dos documentos. Certifique-se de que os PDFs são pesquisáveis e contêm o histórico processual.";
-      setNotification({ message: "Erro ao processar PDF: " + msg, type: 'error' });
+      console.error("Upload Error:", error);
+      setNotification({ message: `Erro ao processar PDF: ${error.message || 'Falha desconhecida'}`, type: 'error' });
     } finally {
-      setExtractingPDF(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
+      setLoadingAI(false);
+      if (e.target) e.target.value = '';
     }
   };
+
 
   const generateTimelinePDF = async () => {
     const element = document.getElementById('timeline-container');
@@ -449,22 +407,18 @@ function App() {
           <div className="flex items-center gap-3">
             <ShieldCheck className="w-8 h-8 text-blue-400" />
             <div>
-              <h1 className="text-xl font-bold tracking-tight">
-                {data.processNumber ? `Processo: ${data.processNumber}` : 'SIACT - Analisador de Prescrição'}
-              </h1>
+              <h1 className="text-xl font-bold tracking-tight">SIACT <span className="font-light text-slate-400">| Analisador de Prescrição</span></h1>
               <p className="text-[10px] text-slate-500">v3.14 - Atualizado</p>
-              <p className="text-xs text-slate-400">IN TCU nº 98/2024 & Portaria TCU nº 121/2025</p>
+              <div className="flex flex-col gap-y-0.5 mt-1">
+                <p className="text-[9px] text-slate-400 flex items-center gap-1"><span className="w-1 h-1 bg-blue-500 rounded-full"></span> <strong className="text-slate-300">Lei nº 9.873/1999:</strong> Prazos para o exercício de ação punitiva.</p>
+                <p className="text-[9px] text-slate-400 flex items-center gap-1"><span className="w-1 h-1 bg-blue-500 rounded-full"></span> <strong className="text-slate-300">Res. TCU nº 344/2022:</strong> Regulamentação da prescrição principal e intercorrente.</p>
+                <p className="text-[9px] text-slate-400 flex items-center gap-1"><span className="w-1 h-1 bg-blue-500 rounded-full"></span> <strong className="text-slate-300">IN TCU nº 98/2024:</strong> Critérios de materialidade e admissibilidade.</p>
+                <p className="text-[9px] text-slate-400 flex items-center gap-1"><span className="w-1 h-1 bg-blue-500 rounded-full"></span> <strong className="text-slate-300">Portaria TCU nº 121/2025:</strong> Procedimentos para o Banco de Arquivamento (BAP).</p>
+              </div>
             </div>
           </div>
           
             <nav className="flex gap-2 bg-slate-800/50 p-1 rounded-xl border border-slate-700">
-              <button 
-                onClick={() => fileInputRef.current?.click()}
-                className="px-4 py-2.5 rounded-lg text-sm font-bold transition flex items-center gap-2 shadow-sm text-blue-400 hover:bg-slate-700 hover:text-white border border-slate-700"
-              >
-                <FileUp className="w-4 h-4" /> IMPORTAR PDF
-              </button>
-              <div className="w-px h-8 bg-slate-700 mx-1 self-center"></div>
               <button 
                 onClick={() => setActiveTab('analysis')}
               className={`px-6 py-2.5 rounded-lg text-sm font-bold transition flex items-center gap-2 shadow-sm ${activeTab === 'analysis' ? 'bg-blue-600 text-white ring-2 ring-blue-400/20' : 'text-slate-300 hover:bg-slate-700 hover:text-white'}`}
@@ -490,11 +444,43 @@ function App() {
             >
               <Info className="w-4 h-4" /> GUIA E INFORMAÇÕES
             </button>
+            <AdminAuth 
+              isAdminAuthenticated={isAdminAuthenticated}
+              adminEmail={adminEmail}
+              setIsAdminAuthenticated={setIsAdminAuthenticated}
+              setAdminEmail={setAdminEmail}
+              setNotification={setNotification}
+              setIsAdminPanelOpen={setIsAdminPanelOpen}
+            />
           </nav>
         </div>
       </header>
 
-      <InfoModal isOpen={isInfoModalOpen} onClose={() => setIsInfoModalOpen(false)} />
+      <InfoModal 
+        isOpen={isInfoModalOpen} 
+        onClose={() => setIsInfoModalOpen(false)} 
+        showCloseButton={false}
+      />
+
+      <AdminPanel 
+        isOpen={isAdminPanelOpen}
+        onClose={() => setIsAdminPanelOpen(false)}
+        adminEmail={adminEmail}
+        logs={adminLogs}
+        snapshots={adminSnapshots}
+        metadata={adminMetadata}
+        onSaveMetadata={(meta) => {
+          setAdminMetadata(meta);
+          setAdminLogs(prev => [...prev, `Metadados atualizados: ${meta.substring(0, 50)}...`]);
+          setNotification({ type: 'success', message: 'Regras de Negócio atualizadas com sucesso.' });
+        }}
+        onCreateSnapshot={() => {
+          const name = `Snapshot_${new Date().toISOString().replace(/[:.]/g, '-')}`;
+          setAdminSnapshots(prev => [name, ...prev]);
+          setNotification({ type: 'success', message: `Snapshot ${name} criado.` });
+        }}
+        onLogout={handleAdminLogout}
+      />
 
       {/* Notification Toast */}
       {notification && (
@@ -530,113 +516,30 @@ function App() {
             {/* Left Column: Data Entry */}
             <div className="lg:col-span-4 space-y-6">
 
-              {/* Upload Card */}
-              <div className="bg-blue-50 p-6 rounded-xl shadow-sm border border-blue-200">
-                <h2 className="text-lg font-semibold mb-2 text-blue-900 flex items-center gap-2">
-                  <FileUp className="w-5 h-5" /> Importação Automática
-                </h2>
-                <p className="text-xs text-blue-700 mb-4">
-                  Carregue um ou mais PDFs do processo para extração via IA (Gemini). A identificação de fase (Execução/Prestação de Contas/TCE) será automática.
-                </p>
-                
-                <input 
-                  type="file" 
-                  accept="application/pdf"
-                  multiple
-                  ref={fileInputRef}
-                  onChange={handleFileUpload}
-                  className="hidden"
-                />
-                
-                <button 
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={extractingPDF}
-                  className="w-full bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-lg font-medium transition flex items-center justify-center gap-2 shadow-sm"
-                >
-                  {extractingPDF ? (
-                    <div className="flex flex-col items-center gap-2">
-                      <div className="flex items-center gap-2">
-                        <Loader2 className="w-5 h-5 animate-spin" /> 
-                        <span>{extractionProgress?.fileName === "Analisando com IA..." ? "Minerando com IA..." : "Extraindo PDFs..."}</span>
-                      </div>
-                      {extractionProgress && extractionProgress.total > 0 && (
-                        <div className="w-full bg-blue-200 h-1.5 rounded-full mt-1 overflow-hidden">
-                          <div 
-                            className="bg-white h-full transition-all duration-300" 
-                            style={{ width: `${(extractionProgress.current / extractionProgress.total) * 100}%` }}
-                          ></div>
-                        </div>
-                      )}
-                      {extractionProgress && extractionProgress.fileName !== "Analisando com IA..." && (
-                        <span className="text-[10px] opacity-80 truncate max-w-[200px]">
-                          {extractionProgress.fileName} (Pág {extractionProgress.current}/{extractionProgress.total})
-                        </span>
-                      )}
-                    </div>
-                  ) : (
-                    <>
-                      <FileUp className="w-5 h-5" /> Selecionar PDF(s)
-                    </>
-                  )}
-                </button>
-              </div>
-              
               {/* Process Metadata Card */}
               <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-                <h2 className="text-lg font-semibold mb-4 text-slate-800 border-b pb-2">1. Dados do Processo</h2>
-                
-                {data.pdfMetadata && data.pdfMetadata.length > 0 && (
-                    <div className="mb-4 bg-slate-50 p-3 rounded text-xs text-slate-600 border border-slate-100 flex flex-col gap-2">
-                        <h3 className="font-semibold text-slate-700 flex items-center gap-1 mb-1">
-                          <FileText className="w-3 h-3" /> Arquivos Identificados ({data.pdfMetadata.length})
-                        </h3>
-                        <div className="max-h-32 overflow-y-auto space-y-2">
-                          {data.pdfMetadata.map((meta: any, idx) => (
-                            <div key={idx} className="grid grid-cols-[60px_1fr] gap-x-2 border-b border-slate-200 pb-1 last:border-0">
-                              <span className="font-medium text-slate-500">Arquivo:</span> 
-                              <span className="truncate font-bold text-slate-700" title={meta.fileName}>{meta.fileName}</span>
-                              <span className="font-medium text-slate-500">Título:</span> 
-                              <span className="truncate" title={meta.title}>{meta.title || "—"}</span>
-                            </div>
-                          ))}
-                        </div>
-                    </div>
-                )}
-
-                {data.documentSummary && (
-                  <div className="mb-4 bg-blue-50 p-3 rounded text-xs text-blue-800 border border-blue-100">
-                    <h3 className="font-bold mb-2 flex items-center gap-1">
-                      <FileText className="w-3 h-3" /> Resumo de Unidades Analisadas
-                    </h3>
-                    <div className="whitespace-pre-wrap font-mono text-[10px] leading-relaxed">
-                      {data.documentSummary}
-                    </div>
-                  </div>
-                )}
-
-                {/* Base Normativa Card */}
-                <div className="mb-4 p-3 rounded border bg-slate-50 border-slate-200">
-                  <h3 className="text-sm font-bold text-slate-700 mb-2 flex items-center gap-2">
-                    <Scale className="w-4 h-4 text-slate-600" />
-                    Base Normativa Para Análise
-                  </h3>
-                  <div className="text-[10px] text-slate-600 space-y-2">
-                    <div className="bg-white p-1.5 rounded border border-slate-100">
-                      <p className="font-bold text-slate-800">Prescrição (Res. 344/22)</p>
-                      <p>Principal: 5 anos | Intercorrente: 3 anos (paralisação).</p>
-                      <p className="mt-1 text-[9px] italic">Interrupção: Citação, Ato Inequívoco de Apuração, Decisão, Conciliação.</p>
-                    </div>
-                    <div className="bg-white p-1.5 rounded border border-slate-100">
-                      <p className="font-bold text-slate-800">Admissibilidade (IN 98/24)</p>
-                      <p>Alçada: &gt; R$ 120k | Temporalidade: &lt; 10 anos.</p>
-                    </div>
-                    <div className="bg-white p-1.5 rounded border border-slate-100">
-                      <p className="font-bold text-slate-800">Banco de Arquivamento (BAP)</p>
-                      <p>Obrigatório: Hiato &gt; 5 anos | Teto: R$ 6 Milhões.</p>
-                      <p className="mt-1 text-[9px] italic">Impedidos: CGU, Prazo &gt; 2024, Fiscalização ativa.</p>
-                    </div>
+                <div className="flex justify-between items-center border-b pb-2 mb-4">
+                  <h2 className="text-lg font-semibold text-slate-800">1. Dados do Processo</h2>
+                  <div className="relative">
+                    <input 
+                      type="file" 
+                      accept="application/pdf" 
+                      multiple 
+                      onChange={handleFileUpload} 
+                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                      disabled={loadingAI}
+                    />
+                    <button 
+                      disabled={loadingAI}
+                      className="flex items-center gap-2 bg-blue-50 text-blue-700 px-3 py-1.5 rounded-lg text-sm font-bold border border-blue-200 hover:bg-blue-100 transition disabled:opacity-50"
+                    >
+                      {loadingAI ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileUp className="w-4 h-4" />}
+                      {loadingAI ? 'Analisando...' : 'Extrair de PDF'}
+                    </button>
                   </div>
                 </div>
+                
+
 
                 {/* Status Processual Card inside Form */}
                 {data.processPhase && (
@@ -666,9 +569,94 @@ function App() {
                           </ul>
                         </div>
                       )}
+
+                      {/* AI Auditor Validation Flags */}
+                      {data.validationFlags && (
+                        <div className="mt-4 pt-4 border-t border-slate-200">
+                          <p className="font-bold text-slate-700 flex items-center gap-2 text-base mb-3">
+                            <ShieldCheck className="w-5 h-5 text-blue-600" /> Auditoria de Integridade (IA):
+                          </p>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className={`flex items-center gap-2 p-2 rounded border ${data.validationFlags.pageRepetition ? 'bg-red-50 border-red-200 text-red-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700'}`}>
+                              {data.validationFlags.pageRepetition ? <AlertTriangle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+                              <span className="text-xs font-bold">Unicidade de Fólio</span>
+                            </div>
+                            <div className={`flex items-center gap-2 p-2 rounded border ${data.validationFlags.materialityMismatch ? 'bg-red-50 border-red-200 text-red-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700'}`}>
+                              {data.validationFlags.materialityMismatch ? <AlertTriangle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+                              <span className="text-xs font-bold">Consistência de Débito</span>
+                            </div>
+                            <div className={`flex items-center gap-2 p-2 rounded border ${data.validationFlags.borderlineIntercurrent ? 'bg-amber-50 border-amber-200 text-amber-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700'}`}>
+                              {data.validationFlags.borderlineIntercurrent ? <Clock className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+                              <span className="text-xs font-bold">Hiato Crítico (2a 11m)</span>
+                            </div>
+                            <div className={`flex items-center gap-2 p-2 rounded border ${data.validationFlags.requiresHumanReview ? 'bg-blue-50 border-blue-200 text-blue-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700'}`}>
+                              {data.validationFlags.requiresHumanReview ? <UserCheck className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+                              <span className="text-xs font-bold">Revisão Humana</span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
+
+                {/* Arquivos Identificados Section */}
+                {(data.pdfMetadata && data.pdfMetadata.length > 0) || data.documentSummary ? (
+                  <div className="mb-6 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                    <h3 className="text-sm font-bold text-slate-700 mb-3 flex items-center gap-2">
+                      <FileText className="w-4 h-4 text-slate-500" /> 
+                      Análise de Arquivos e Processos
+                    </h3>
+                    
+                    {/* AI Document Summary (Prompt Mestre) */}
+                    {data.documentSummary && (
+                      <div className="mb-4 bg-white p-3 rounded border border-slate-200">
+                        <h4 className="text-xs font-bold text-slate-600 uppercase mb-2">Resumo da Extração (IA):</h4>
+                        <div className="text-sm text-slate-700 whitespace-pre-wrap font-mono">
+                          {data.documentSummary}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Raw PDF Metadata */}
+                    {data.pdfMetadata && data.pdfMetadata.length > 0 && (
+                      <div>
+                        <h4 className="text-xs font-bold text-slate-600 uppercase mb-2">Metadados Brutos dos Arquivos:</h4>
+                        <div className="space-y-3">
+                          {data.pdfMetadata.map((meta, idx) => {
+                            // Helper to extract process number from SEI filename
+                            const formatProcessNumber = (filename: string) => {
+                              const match = filename.match(/(\d{5})\.?(\d{6})_?(\d{4})_?(\d{2})/);
+                              if (match) {
+                                return `${match[1]}.${match[2]}/${match[3]}-${match[4]}`;
+                              }
+                              return filename;
+                            };
+                            
+                            return (
+                              <div key={idx} className="text-xs border-b border-slate-200 pb-2 last:border-0 last:pb-0">
+                                <div className="grid grid-cols-[60px_1fr] gap-1">
+                                  <span className="text-slate-500">Processo:</span>
+                                  <span className="font-bold text-blue-700">{formatProcessNumber(meta.fileName || '')}</span>
+                                  <span className="text-slate-500">Arquivo:</span>
+                                  <span className="font-medium text-slate-800 break-all">{meta.fileName}</span>
+                                  <span className="text-slate-500">Título:</span>
+                                  <span className="text-slate-700">{meta.title || 'Sem Título'}</span>
+                                  <span className="text-slate-500">Páginas:</span>
+                                  <span className="text-slate-700">{meta.pageCount || 0}</span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                        <div className="mt-3 pt-3 border-t border-slate-200 flex justify-between items-center text-xs font-bold text-slate-700">
+                          <span>Total de Páginas (Metadados):</span>
+                          <span className="bg-blue-100 text-blue-800 px-2 py-0.5 rounded">{data.pdfMetadata.reduce((acc, curr) => acc + (curr.pageCount || 0), 0)}</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : null}
 
                 <div className="space-y-4">
                   <div>
@@ -836,19 +824,13 @@ function App() {
                 ) : (
                   <div className="flex flex-col items-center justify-center h-80 text-slate-400 border-2 border-dashed border-slate-100 rounded-xl bg-slate-50/50">
                     <div className="bg-white p-4 rounded-full shadow-sm mb-4">
-                      <FileUp className="w-10 h-10 text-blue-500 opacity-40" />
+                      <Clock className="w-10 h-10 text-blue-500 opacity-40" />
                     </div>
                     <p className="text-sm font-medium text-slate-500 mb-1">Nenhum dado carregado</p>
                     <p className="text-xs text-slate-400 mb-6 text-center max-w-[250px]">
-                      Defina a data do fato gerador manualmente ou importe os arquivos do processo para iniciar a análise.
+                      Defina a data do fato gerador e adicione eventos manualmente para iniciar a análise.
                     </p>
                     <div className="flex flex-col sm:flex-row gap-3">
-                      <button 
-                        onClick={() => fileInputRef.current?.click()}
-                        className="px-6 py-2.5 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700 transition shadow-md flex items-center gap-2"
-                      >
-                        <FileUp className="w-4 h-4" /> Importar Documento (PDF)
-                      </button>
                       <button 
                         onClick={() => setIsInfoModalOpen(true)}
                         className="px-6 py-2.5 bg-white text-slate-700 border border-slate-200 rounded-lg font-bold hover:bg-slate-50 transition shadow-sm flex items-center gap-2"
@@ -892,15 +874,7 @@ function App() {
 
                 {!analysis ? (
                    <div className="text-center py-10 text-slate-500">
-                     {extractingPDF ? (
-                       <div className="flex flex-col items-center gap-4">
-                         <Loader2 className="w-12 h-12 animate-spin text-blue-500 opacity-20" />
-                         <p className="animate-pulse">Processando documentos e minerando dados...</p>
-                         <p className="text-xs opacity-60">Isso pode levar alguns segundos dependendo do volume de páginas.</p>
-                       </div>
-                     ) : (
-                       "Preencha os dados ou carregue um PDF para visualizar a análise."
-                     )}
+                     Preencha os dados para visualizar a análise.
                    </div>
                 ) : (
                   <div className="space-y-4">
@@ -961,7 +935,7 @@ function App() {
       </main>
 
       {/* Loading Overlay */}
-      {(extractingPDF || loadingAI) && (
+      {loadingAI && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
           <div className="bg-white p-8 rounded-2xl shadow-2xl max-w-sm w-full text-center">
             <div className="relative w-20 h-20 mx-auto mb-6">
@@ -970,25 +944,11 @@ function App() {
               <Brain className="absolute inset-0 m-auto w-8 h-8 text-blue-600 animate-pulse" />
             </div>
             <h3 className="text-xl font-bold text-slate-800 mb-2">
-              {extractingPDF ? 'Analisando Documentos...' : 'Gerando Parecer...'}
+              Gerando Parecer...
             </h3>
             <p className="text-sm text-slate-500 leading-relaxed">
-              {extractingPDF 
-                ? 'O Gemini 3.1 Pro está minerando os arquivos em busca de marcos interruptivos e dados processuais. Isso pode levar alguns segundos.' 
-                : 'A IA está redigindo a fundamentação jurídica baseada nas normas do TCU.'}
+              A IA está redigindo a fundamentação jurídica baseada nas normas do TCU.
             </p>
-            
-            {extractingPDF && (
-              <button 
-                onClick={() => {
-                  cancelRef.current = true;
-                  setExtractingPDF(false);
-                }}
-                className="mt-6 text-xs text-slate-400 hover:text-red-500 transition underline underline-offset-4"
-              >
-                Cancelar Operação
-              </button>
-            )}
           </div>
         </div>
       )}
@@ -1048,41 +1008,116 @@ function App() {
           </div>
         </div>
       )}
-      {/* Access Code Overlay */}
-      {!isAuthorized && (
-        <div className="fixed inset-0 bg-slate-900 z-[300] flex items-center justify-center p-4">
-          <div className="bg-white p-8 rounded-2xl shadow-2xl max-w-md w-full text-center">
-            <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-6">
-              <Lock className="w-8 h-8 text-blue-600" />
-            </div>
-            <h2 className="text-2xl font-bold text-slate-800 mb-2">Acesso Restrito</h2>
-            <p className="text-slate-500 mb-8">
-              Este sistema está em fase de testes para um grupo selecionado. Por favor, insira o código de acesso fornecido.
-            </p>
-            <div className="space-y-4">
-              <input 
-                type="password"
-                placeholder="Código de Acesso"
-                className="w-full p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-center text-lg tracking-widest"
-                value={accessCodeInput}
-                onChange={e => setAccessCodeInput(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && handleAccessSubmit()}
-              />
-              <button 
-                onClick={handleAccessSubmit}
-                className="w-full bg-blue-600 text-white py-3 rounded-lg font-bold hover:bg-blue-700 transition shadow-lg"
-              >
-                Entrar no Sistema
-              </button>
-            </div>
-            <p className="mt-8 text-xs text-slate-400">
-              SIACT-MROSC © 2026 - Sistema Inteligente de Apoio à Análise
-            </p>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
 
 export default App;
+
+interface AdminAuthProps {
+  isAdminAuthenticated: boolean;
+  adminEmail: string;
+  setIsAdminAuthenticated: (val: boolean) => void;
+  setAdminEmail: (val: string) => void;
+  setNotification: (val: { message: string; type: 'info' | 'error' | 'success' | 'warning' } | null) => void;
+  setIsAdminPanelOpen: (val: boolean) => void;
+}
+
+const AdminAuth: React.FC<AdminAuthProps> = ({
+  isAdminAuthenticated,
+  adminEmail,
+  setIsAdminAuthenticated,
+  setAdminEmail,
+  setNotification,
+  setIsAdminPanelOpen
+}) => {
+  const clientId = (import.meta as any).env.VITE_GOOGLE_CLIENT_ID;
+
+  if (!clientId) {
+    return (
+      <button 
+        onClick={() => setNotification({ type: 'warning', message: 'Google Client ID não configurado nas variáveis de ambiente.' })}
+        className="px-6 py-2.5 rounded-lg text-sm font-bold transition flex items-center gap-2 shadow-sm text-amber-400 hover:bg-amber-900/20 hover:text-amber-300 border border-amber-900/30"
+      >
+        <ShieldCheck className="w-4 h-4" /> ADMINISTRADOR
+      </button>
+    );
+  }
+
+  return (
+    <GoogleOAuthProvider clientId={clientId}>
+      <AdminAuthButton 
+        isAdminAuthenticated={isAdminAuthenticated}
+        adminEmail={adminEmail}
+        setIsAdminAuthenticated={setIsAdminAuthenticated}
+        setAdminEmail={setAdminEmail}
+        setNotification={setNotification}
+        setIsAdminPanelOpen={setIsAdminPanelOpen}
+      />
+    </GoogleOAuthProvider>
+  );
+};
+
+const AdminAuthButton: React.FC<AdminAuthProps> = ({
+  isAdminAuthenticated,
+  adminEmail,
+  setIsAdminAuthenticated,
+  setAdminEmail,
+  setNotification,
+  setIsAdminPanelOpen
+}) => {
+  const login = useGoogleLogin({
+    onSuccess: async (tokenResponse) => {
+      try {
+        const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+          headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
+        });
+        const user = await res.json();
+        
+        if (user.email === 'marcelofernandesgarcia@gmail.com') {
+          setIsAdminAuthenticated(true);
+          setAdminEmail(user.email);
+          setNotification({
+            type: 'success',
+            message: 'Autenticação concluída. Bem-vindo, Administrador Marcelo.'
+          });
+          setIsAdminPanelOpen(true);
+        } else {
+          setIsAdminAuthenticated(false);
+          setNotification({
+            type: 'error',
+            message: 'Acesso Negado: Usuário não autorizado para funções administrativas.'
+          });
+        }
+      } catch (error) {
+        setNotification({
+          type: 'error',
+          message: 'Erro ao validar identidade do Google.'
+        });
+      }
+    },
+    onError: () => {
+      setNotification({
+        type: 'error',
+        message: 'Falha na autenticação do Google.'
+      });
+    }
+  });
+
+  const handleAdminLogin = () => {
+    if (isAdminAuthenticated && adminEmail === 'marcelofernandesgarcia@gmail.com') {
+      setIsAdminPanelOpen(true);
+      return;
+    }
+    login();
+  };
+
+  return (
+    <button 
+      onClick={handleAdminLogin}
+      className={`px-6 py-2.5 rounded-lg text-sm font-bold transition flex items-center gap-2 shadow-sm ${isAdminAuthenticated ? 'bg-amber-600 text-white ring-2 ring-amber-400/20' : 'text-amber-400 hover:bg-amber-900/20 hover:text-amber-300 border border-amber-900/30'}`}
+    >
+      <ShieldCheck className="w-4 h-4" /> {isAdminAuthenticated ? 'PAINEL MASTER' : 'ADMINISTRADOR'}
+    </button>
+  );
+};
