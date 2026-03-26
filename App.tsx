@@ -11,6 +11,8 @@ import { downloadFile, generateTXT, generateHTMLDoc } from './utils/exportHelper
 import { extractPDFContent } from './utils/pdfHelpers';
 import Timeline from './components/Timeline';
 import AnalysisResultCard from './components/AnalysisResultCard';
+import BAPPanel from './components/BAPPanel';
+import BAPChecklist from './components/BAPChecklist';
 import ChatInterface from './components/ChatInterface';
 import InfoModal from './components/InfoModal';
 import BAPGuideCard from './components/BAPGuideCard';
@@ -26,7 +28,14 @@ const INITIAL_DATA: ProcessData = {
   isAnalysable: true,
   prescriptionStartPremise: '',
   prescriptionStartDate: '',
-  documentSummary: ''
+  documentSummary: '',
+  bapData: {
+    isEligible: false,
+    paralysisYears: 0,
+    debtBelowLimit: false,
+    noCGUCertification: false,
+    checklist: []
+  }
 };
 
 function App() {
@@ -121,6 +130,22 @@ function App() {
       }));
       setNewEvent({ date: '', type: EventType.OUTRO_MARCO, description: '', isInterruptive: true });
     }
+  };
+
+  const handleToggleBAPValidation = (id: string) => {
+    if (!data.bapData) return;
+    
+    const updatedChecklist = data.bapData.checklist.map(item => 
+      item.id === id ? { ...item, isValidated: !item.isValidated } : item
+    );
+    
+    setData({
+      ...data,
+      bapData: {
+        ...data.bapData,
+        checklist: updatedChecklist
+      }
+    });
   };
 
   const classifyEventWithAI = async () => {
@@ -878,6 +903,15 @@ function App() {
                    </div>
                 ) : (
                   <div className="space-y-4">
+                    {data.bapData && (
+                      <div className="mb-6 space-y-4">
+                        <BAPPanel data={data.bapData} />
+                        <BAPChecklist 
+                          data={data.bapData.checklist} 
+                          onToggleValidation={handleToggleBAPValidation}
+                        />
+                      </div>
+                    )}
                     <AnalysisResultCard title="1. Admissibilidade" result={analysis.admissibility} />
                     {analysis.admissibility.passed && (
                       <>
@@ -909,19 +943,69 @@ function App() {
                           
                           {/* Export Buttons */}
                           <div className="mt-4 grid grid-cols-4 gap-2">
-                             <button onClick={() => handleExport('txt')} className="flex items-center justify-center gap-1 text-xs font-medium py-2 border rounded hover:bg-slate-50">
+                             <button 
+                               onClick={() => handleExport('txt')} 
+                               disabled={!isAdminAuthenticated || !data.bapData?.checklist.every(i => i.isValidated)}
+                               className={`flex items-center justify-center gap-1 text-xs font-medium py-2 border rounded transition-colors ${
+                                 isAdminAuthenticated && data.bapData?.checklist.every(i => i.isValidated)
+                                   ? 'hover:bg-slate-50' 
+                                   : 'opacity-50 cursor-not-allowed bg-slate-100'
+                               }`}
+                               title={!isAdminAuthenticated ? "Apenas o Administrador Marcelo pode exportar." : !data.bapData?.checklist.every(i => i.isValidated) ? "Valide todos os itens do checklist primeiro." : ""}
+                             >
                                <FileText className="w-3 h-3" /> TXT
                              </button>
-                             <button onClick={() => handleExport('json')} className="flex items-center justify-center gap-1 text-xs font-medium py-2 border rounded hover:bg-slate-50">
+                             <button 
+                               onClick={() => handleExport('json')} 
+                               disabled={!isAdminAuthenticated || !data.bapData?.checklist.every(i => i.isValidated)}
+                               className={`flex items-center justify-center gap-1 text-xs font-medium py-2 border rounded transition-colors ${
+                                 isAdminAuthenticated && data.bapData?.checklist.every(i => i.isValidated)
+                                   ? 'hover:bg-slate-50' 
+                                   : 'opacity-50 cursor-not-allowed bg-slate-100'
+                               }`}
+                               title={!isAdminAuthenticated ? "Apenas o Administrador Marcelo pode exportar." : !data.bapData?.checklist.every(i => i.isValidated) ? "Valide todos os itens do checklist primeiro." : ""}
+                             >
                                <FileText className="w-3 h-3" /> JSON
                              </button>
-                             <button onClick={() => handleExport('docx')} className="flex items-center justify-center gap-1 text-xs font-medium py-2 border rounded hover:bg-slate-50 text-blue-700 border-blue-200 bg-blue-50">
+                             <button 
+                               onClick={() => handleExport('docx')} 
+                               disabled={!isAdminAuthenticated || !data.bapData?.checklist.every(i => i.isValidated)}
+                               className={`flex items-center justify-center gap-1 text-xs font-medium py-2 border rounded transition-colors ${
+                                 isAdminAuthenticated && data.bapData?.checklist.every(i => i.isValidated)
+                                   ? 'text-blue-700 border-blue-200 bg-blue-50 hover:bg-blue-100' 
+                                   : 'opacity-50 cursor-not-allowed bg-slate-100'
+                               }`}
+                               title={!isAdminAuthenticated ? "Apenas o Administrador Marcelo pode exportar." : !data.bapData?.checklist.every(i => i.isValidated) ? "Valide todos os itens do checklist primeiro." : ""}
+                             >
                                <FileText className="w-3 h-3" /> DOCX
                              </button>
-                             <button onClick={generateOpinionPDF} className="flex items-center justify-center gap-1 text-xs font-medium py-2 border rounded hover:bg-slate-50 text-red-700 border-red-200 bg-red-50">
+                             <button 
+                               onClick={generateOpinionPDF} 
+                               disabled={!isAdminAuthenticated || !data.bapData?.checklist.every(i => i.isValidated)}
+                               className={`flex items-center justify-center gap-1 text-xs font-medium py-2 border rounded transition-colors ${
+                                 isAdminAuthenticated && data.bapData?.checklist.every(i => i.isValidated)
+                                   ? 'text-red-700 border-red-200 bg-red-50 hover:bg-red-100' 
+                                   : 'opacity-50 cursor-not-allowed bg-slate-100'
+                               }`}
+                               title={!isAdminAuthenticated ? "Apenas o Administrador Marcelo pode exportar." : !data.bapData?.checklist.every(i => i.isValidated) ? "Valide todos os itens do checklist primeiro." : ""}
+                             >
                                <FileText className="w-3 h-3" /> PDF
                              </button>
                           </div>
+                          
+                          {!isAdminAuthenticated && (
+                            <p className="mt-2 text-[10px] text-amber-600 font-medium flex items-center gap-1">
+                              <AlertTriangle className="w-3 h-3" />
+                              Apenas o Administrador Marcelo pode autorizar a exportação deste documento para PDF/SEI.
+                            </p>
+                          )}
+                          
+                          {isAdminAuthenticated && !data.bapData?.checklist.every(i => i.isValidated) && (
+                            <p className="mt-2 text-[10px] text-amber-600 font-medium flex items-center gap-1">
+                              <AlertTriangle className="w-3 h-3" />
+                              Valide todos os itens do checklist BAP para liberar a exportação.
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>

@@ -26,6 +26,22 @@ export interface PDFMetadata {
   fileName?: string;
 }
 
+export interface BAPChecklistItem {
+  id: string; // I, II, III, etc.
+  itemDescription: string;
+  location: string;
+  status: '✅ Extraído' | '⚠️ Manual' | 'Aguardando';
+  isValidated?: boolean;
+}
+
+export interface BAPData {
+  isEligible: boolean;
+  paralysisYears: number;
+  debtBelowLimit: boolean;
+  noCGUCertification: boolean;
+  checklist: BAPChecklistItem[];
+}
+
 export interface ProcessData {
   processNumber: string;
   debtValue: number; // Valor atualizado
@@ -49,6 +65,7 @@ export interface ProcessData {
   };
   humanSuggestions?: string[]; // Sugestões de conferência manual
   documentSummary?: string; // Resumo da contagem de páginas/documentos conforme prompt mestre
+  bapData?: BAPData; // Novo campo para Portaria 121/2025
 }
 
 export enum AnalysisStatus {
