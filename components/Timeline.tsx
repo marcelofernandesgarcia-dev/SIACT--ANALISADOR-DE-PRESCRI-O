@@ -111,23 +111,27 @@ const Timeline: React.FC<TimelineProps> = ({ events, factDate, prescriptionStart
                     <span className="text-[10px] bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">Não Interrompe</span>
                   )}
                 </div>
-                <p className="text-sm text-slate-800 font-medium">{event.description}</p>
+                <p className="text-sm text-slate-800 font-medium break-words">{event.description}</p>
                 {event.location && (
                   <div className="mt-2 flex flex-wrap gap-2">
                     {event.location.split('|').map((part, i) => (
-                      <span key={i} className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-1 rounded border border-slate-200 flex items-center gap-1">
-                        {part.toLowerCase().includes('sei') ? <ShieldCheck className="w-3 h-3 text-blue-500" /> : 
-                         part.toLowerCase().includes('pág') || part.toLowerCase().includes('fl') ? <BookOpen className="w-3 h-3 text-emerald-500" /> : 
-                         part.includes('⚠️') ? <AlertTriangle className="w-3 h-3 text-amber-500" /> :
-                         <FileText className="w-3 h-3 text-slate-400" />}
-                        {part.trim()}
+                      <span key={i} className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-1 rounded border border-slate-200 flex items-center gap-1 max-w-full overflow-hidden">
+                        <span className="shrink-0">
+                          {part.toLowerCase().includes('sei') ? <ShieldCheck className="w-3 h-3 text-blue-500" /> : 
+                           part.toLowerCase().includes('pág') || part.toLowerCase().includes('fl') ? <BookOpen className="w-3 h-3 text-emerald-500" /> : 
+                           part.includes('⚠️') ? <AlertTriangle className="w-3 h-3 text-amber-500" /> :
+                           <FileText className="w-3 h-3 text-slate-400" />}
+                        </span>
+                        <span className="break-all truncate hover:whitespace-normal hover:overflow-visible transition-all">
+                          {part.trim()}
+                        </span>
                       </span>
                     ))}
                   </div>
                 )}
               </div>
               <div className="mt-2 sm:mt-0 text-right">
-                <span className="text-sm font-mono text-slate-500">{new Date(event.date + 'T00:00:00').toLocaleDateString('pt-BR')}</span>
+                <span className="date-label text-sm font-mono text-slate-500">{new Date(event.date + 'T00:00:00').toLocaleDateString('pt-BR')}</span>
               </div>
             </div>
           </div>

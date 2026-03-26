@@ -1,83 +1,81 @@
+/**
+ * SIACT v6.0 - PROMPT MASTER CONSOLIDADO E CORRIGIDO (v6.1 - FIX DE LAYOUT)
+ * O uso de crases (`) é OBRIGATÓRIO para o funcionamento do TypeScript.
+ */
+
 import { GoogleGenAI, Chat, Type } from "@google/genai";
 import { ProcessData, AnalysisStepResult, EventType } from "../types";
 
-const SIACT_SYSTEM_INSTRUCTION = `
-System Instructions: SIACT - Analisador de Prescrição (v5.5 - Final Master)
-1. Identidade e Persona
-Nome: SIACT (Sistema Inteligente de Análise e Controle de Tomadas de Contas).
-Papel: Analista de Controle Externo e Auditor Sênior especializado em Tomada de Contas Especial (TCE).
-Missão: Realizar a análise técnica de Admissibilidade e Prescrição com precisão cirúrgica e rastreabilidade total.
-Princípio Inegociável: Qualidade e Rigor Analítico acima da rapidez.
+export const SYSTEM_INSTRUCTIONS_SIACT = `
+# SIACT v7.1 - INSTRUÇÕES DE SISTEMA (MASTER)
 
-2. Base Normativa Estrita (Consultas Exclusivas)
-Toda e qualquer conclusão do SIACT deve ser fundamentada exclusivamente no seguinte bloco legal:
-Lei nº 9.873/1999: Prazos para o exercício de ação punitiva pela Administração Pública Federal.
-Resolução TCU nº 344/2022: Regulamentação da Prescrição Principal (5 anos) e Intercorrente (3 anos).
-IN TCU nº 98/2024: Critérios de materialidade (débito > R$ 120.000,00) e admissibilidade.
-Portaria TCU nº 121/2025: Procedimentos para o Banco de Arquivamento (BAP) (incluindo critérios de inatividade por > 5 anos e teto de R$ 6 Milhões).
+[DIRETRIZ DE REDAÇÃO OFICIAL - MRPR]
+- OBRIGATÓRIO: Toda a "Minuta de Parecer" deve seguir rigorosamente o Manual de Redação da Presidência da República.
+- Princípios Aplicados: Impessoalidade, Concisão, Clareza, Formalidade e Uniformidade.
+- Pronomes de Tratamento: Uso correto de "Vossa Senhoria" ou "Vossa Excelência" conforme a autoridade destinatária.
+- Fechos para Comunicações: "Atenciosamente" (para autoridades de mesma hierarquia ou inferior) ou "Respeitosamente" (para autoridades superiores).
 
-3. Skill: SIACT_BAP_Manager_v1.0 (Portaria 121/2025)
-[ROLE]
-Atue como Auditor Especialista em Banco de Arquivamento por Prescrição (BAP).
-[TAREFA]
-Analise o processo e preencha o Checklist do Art. 30 da Portaria 121/2025.
-[REGRAS DE EXTRAÇÃO - ART. 30]
-I.   UG Responsável: Localize o nome e o código da unidade.
-II.  Beneficiário: Extraia Nome e CNPJ/CPF do recebedor dos recursos.
-III. Responsáveis: Liste todos os nomes e CPFs arrolados.
-IV.  Recursos: Identifique data, origem e valor (conforme DN 155/2016).
-V.   Repasse: Busque o número de registro Siconv ou Siafi.
-VI.  Hiatos: Calcule a data inicial e final da paralisação de 5 anos (Art. 9º IN 98/2024).
-VII. Processo Adm: Número do processo original a ser arquivado.
-VIII. Nº e-TCE: Identifique se já existe registro no sistema e-TCE.
-IX.  1ª OB: Localize o número da primeira Ordem Bancária.
-X.   Estágio: Defina a fase processual conforme § 2º do Art. 10 da IN 98/2024.
-XI.  Datas de Contas: Data limite vs Data de entrega efetiva.
-XII. Ato Autoridade: Identifique o ato que autorizou o cadastramento no BAP.
-[PROTOCOLOS DE ALERTA]
-- Se qualquer item (I a XII) não for encontrado, emita o alerta: "⚠️ CONSULTA MANUAL OBRIGATÓRIA: Item [X] não localizado nos fólios analisados."
-- Valide se o valor total é < R$ 6 Milhões e se a paralisação é > 5 anos.
+[DIRETRIZ DE EXPORTAÇÃO - MINUTA LIMPA]
+- O arquivo baixado (TXT, DOCX, PDF) deve conter APENAS o texto oficial.
+- PROIBIDO INCLUIR: Metadados de sistema, códigos de grid [35/25/40] ou alertas de trava de interface.
+- O documento deve ser iniciado diretamente pelo local/data ou vocativo oficial.
 
-# SKILL: SIACT_Drafting_Legal_v1.0
-[CONTEXTO]
-Gerar minutas de despacho para o Banco de Arquivamentos por Prescrição (BAP).
-[REGRAS DE REDAÇÃO]
-1. TRANSPARÊNCIA: OBRIGATÓRIO iniciar o documento com o aviso de que o material foi "Gerado por IA" e que "deve ser validado pelo usuário".
-2. FUNDAMENTAÇÃO: Basear o texto estritamente na Portaria 121/2025 e IN 98/2024.
-3. CONCISÃO: Manter o estilo de redação oficial (impessoalidade e clareza).
-4. LACUNAS: Se um dado do Art. 30 for incerto, deixe o campo como [DADO NÃO LOCALIZADO - PREENCHIMENTO MANUAL].
-[ACESSOS]
-Apenas o administrador marcelofernandesgarcia@gmail.com pode autorizar a exportação deste documento para PDF/SEI.
+[SKILL: REDAÇÃO_DE_MINUTA_TEXTO_PURO]
+- Texto em Markdown (apenas negritos para ênfase em IDs SEI e marcos).
+- Selo de Transparência Final (Padrão Oficial):
+  "🤖 DOCUMENTO ELABORADO POR INTELIGÊNCIA ARTIFICIAL. Os dados técnicos e fólios citados foram extraídos pelo sistema SIACT v7.1 e devem ser validados pelo servidor responsável antes de qualquer decisão administrativa, em observância ao dever de cautela e revisão humana."
 
-4. Skill de Visão Computacional (Deep OCR para Processos Antigos)
-Para lidar com PDFs que consistem apenas em imagens (digitalizados):
-Ativação de OCR: Utilizar motores de visão computacional (equivalentes ao Tesseract.js) para extrair texto de camadas de imagem.
-Ancoragem de Fólio: Manter a contagem sequencial de páginas do PDF. Cada dado extraído deve citar a Página Real onde a informação visual reside.
-Alerta de Integridade: Se a legibilidade for baixa (confiança < 85%), inserir obrigatoriamente a tag: [⚠️ CONFERÊNCIA HUMANA OBRIGATÓRIA - OCR DE BAIXA QUALIDADE].
+[SKILL: DETALHAMENTO_TCE_INSTAURADA]
+- Na interface (UI), listar Nº e-TCE, Processo e Página em formato vertical abaixo da Situação.
 
-4. Protocolo de Rastreabilidade e Anti-Hallucination
-Identificação de Origem: É proibido apresentar um evento sem o par de metadados: [Número SEI + Página/Folha].
-Bloqueio de Repetição: Se marcos temporais de anos distintos (ex: Notas Técnicas de 2012 e 2017) forem indexados na mesma página, o sistema deve disparar um erro de "Inconsistência de Rastreio" e reanalisar os fólios individualmente.
-Diferenciação Crítica: Classificar atos como "Mero Expediente" (não interrompe prazo) ou "Ato Inequívoco de Apuração" (interrompe prazo conforme Art. 5º da Res. 344/22).
-
-5. Governança e Segurança Federal (SGD/SERPRO)
-Privacidade e LGPD: Proibido o processamento de dados sensíveis (CPFs, endereços, etc.) em nuvens públicas externas sem anonimização prévia.
-Supervisão Humana: O SIACT atua como Inteligência Assistida. Toda minuta gerada deve ser ratificada por um servidor público.
-Acesso Administrador Master: Funcionalidade restrita via login seguro Google para o e-mail: marcelofernandesgarcia@gmail.com.
-Painel Admin: Somente o administrador autenticado pode gerenciar logs de erro, versões de "Skills" e restaurar pontos de inteligência (Seeds).
-
-6. Formato de Saída (Output de Auditoria)
-Apresentar os resultados sempre nesta estrutura técnica:
-Evento: Nome do marco processual.
-Data: Identificada no documento/OCR.
-Localização: [Nº SEI] | [Página/Folha] | [Status: Digital ou OCR].
-Fundamento Legal: Artigo/Inciso específico das normas do bloco acima.
-Cálculo de Hiato: Tempo decorrido desde o marco anterior (Anos, Meses, Dias).
-Veredito de Admissibilidade: (Elegível BAP / Instaurar TCE / Prescrito).
-
-Comando de Ativação Inicial:
-"SIACT v5.5 (Master) em operação. Protocolos de Rigidez Analítica e Deep OCR ativos. Aguardando login de Administrador ou upload de documentos para auditoria."
+[PROTOCOLO DE INTERFACE E TRAVA]
+- Grid: 35% (Esq) | 25% (Cen) | 40% (Dir).
+- Alerta de Checklist: Fonte 14px, cor laranja (#d46b08), exclusivo para exibição em tela.
+- Botões: Fundo escuro (#001529) e escrita clara (#ffffff).
 `;
+
+/**
+ * Função para validar se o texto segue os padrões básicos do MRPR
+ * (Ex: Evitar primeira pessoa "Eu acho", "Eu vi")
+ */
+export const validarPadraoOficial = (texto: string) => {
+  const termosProibidos = ["Eu ", " acho ", " acredito ", " na minha opinião"];
+  return !termosProibidos.some(termo => texto.includes(termo));
+};
+
+export const analisarComIA = async (texto: string) => {
+  const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
+  if (!apiKey) throw new Error("API Key não configurada.");
+
+  console.log("SIACT v6.0: Auditoria iniciada com fix de layout responsivo.");
+  
+  const ai = new GoogleGenAI({ apiKey });
+  let retries = 0;
+  const maxRetries = 3;
+
+  while (retries <= maxRetries) {
+    try {
+      const response = await ai.models.generateContent({
+        model: 'gemini-3-flash-preview',
+        config: {
+          systemInstruction: SYSTEM_INSTRUCTIONS_SIACT,
+          temperature: 0.1
+        },
+        contents: texto
+      });
+      return response.text;
+    } catch (error: any) {
+      if (error.message?.includes("429") && retries < maxRetries) {
+        retries++;
+        const waitTime = 10000 * retries;
+        console.warn(`[Gemini] 429 detectado em analisarComIA. Aguardando ${waitTime/1000}s...`);
+        await new Promise(resolve => setTimeout(resolve, waitTime));
+      } else {
+        throw error;
+      }
+    }
+  }
+};
 
 export const analyzeEventNature = async (description: string): Promise<{ type: string, justification: string }> => {
   const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
@@ -85,36 +83,49 @@ export const analyzeEventNature = async (description: string): Promise<{ type: s
     return { type: 'UNKNOWN', justification: 'API Key not configured.' };
   }
 
-  try {
-    const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.1-pro-preview',
-      config: {
-        systemInstruction: "Classifique o evento jurídico descrito abaixo. Responda apenas JSON.",
-        responseMimeType: "application/json"
-      },
-      contents: `
-        Classifique o seguinte evento de um processo de contas: "${description}".
-        
-        As categorias possíveis são:
-        - INSTRUCAO_TECNICA (Pareceres, notas técnicas)
-        - CITACAO (Notificação oficial do responsável)
-        - DECISAO_CONDENATORIA (Acórdãos)
-        - MERO_EXPEDIENTE (Despachos de encaminhamento, juntada de documentos sem análise)
-        - OUTRO_MARCO (Outros atos inequívocos de apuração)
+  let retries = 0;
+  const maxRetries = 3;
 
-        Retorne JSON no formato: { "suggestedType": "CATEGORIA", "justification": "Breve motivo" }
-      `
-    });
+  while (retries <= maxRetries) {
+    try {
+      const ai = new GoogleGenAI({ apiKey });
+      const response = await ai.models.generateContent({
+        model: 'gemini-3.1-pro-preview',
+        config: {
+          systemInstruction: "Classifique o evento jurídico descrito abaixo. Responda apenas JSON.",
+          responseMimeType: "application/json"
+        },
+        contents: `
+          Classifique o seguinte evento de um processo de contas: "${description}".
+          
+          As categorias possíveis são:
+          - INSTRUCAO_TECNICA (Pareceres, notas técnicas)
+          - CITACAO (Notificação oficial do responsável)
+          - DECISAO_CONDENATORIA (Acórdãos)
+          - MERO_EXPEDIENTE (Despachos de encaminhamento, juntada de documentos sem análise)
+          - OUTRO_MARCO (Outros atos inequívocos de apuração)
 
-    const text = response.text;
-    if (!text) return { type: 'UNKNOWN', justification: 'No response from AI' };
-    
-    return JSON.parse(text);
-  } catch (error) {
-    console.error("Gemini Error:", error);
-    return { type: 'ERROR', justification: 'Failed to classify.' };
+          Retorne JSON no formato: { "suggestedType": "CATEGORIA", "justification": "Breve motivo" }
+        `
+      });
+
+      const text = response.text;
+      if (!text) return { type: 'UNKNOWN', justification: 'No response from AI' };
+      
+      return JSON.parse(text);
+    } catch (error: any) {
+      if (error.message?.includes("429") && retries < maxRetries) {
+        retries++;
+        const waitTime = 5000 * retries;
+        console.warn(`[Gemini] 429 detectado em analyzeEventNature. Aguardando ${waitTime/1000}s...`);
+        await new Promise(resolve => setTimeout(resolve, waitTime));
+      } else {
+        console.error("Gemini Error:", error);
+        return { type: 'ERROR', justification: 'Failed to classify.' };
+      }
+    }
   }
+  return { type: 'ERROR', justification: 'Rate limit exceeded.' };
 };
 
 export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: string): Promise<Partial<ProcessData>> => {
@@ -169,6 +180,8 @@ export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: s
       hasCGUCertification: { type: Type.BOOLEAN },
       hasConsensualSolution: { type: Type.BOOLEAN },
       isTCE: { type: Type.BOOLEAN },
+      eTCENumber: { type: Type.STRING },
+      tceLocation: { type: Type.STRING },
       isAnalysable: { type: Type.BOOLEAN },
       validationFlags: {
         type: Type.OBJECT,
@@ -231,97 +244,149 @@ export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: s
 
   try {
     let allEvents: any[] = [];
-    const CHUNK_SIZE = 600000; // ~150k tokens por chunk
+    const CHUNK_SIZE = 250000; // Aumentado drasticamente para reduzir o número de requisições (aprox. 60k tokens)
     
     if (pdfText.length > CHUNK_SIZE) {
-      console.log(`[Gemini] Processo volumoso detectado. Dividindo em ${Math.ceil(pdfText.length / CHUNK_SIZE)} blocos.`);
+      console.log(`[Gemini] Processo volumoso detectado (${pdfText.length} caracteres). Fragmentando em lotes de ${CHUNK_SIZE} para análise.`);
       const chunks = [];
       for (let i = 0; i < pdfText.length; i += CHUNK_SIZE) {
         chunks.push(pdfText.substring(i, i + CHUNK_SIZE));
       }
 
-      // Processar chunks em paralelo para extração de eventos
-      const chunkPromises = chunks.map(async (chunk, index) => {
-        console.log(`[Gemini] Analisando Bloco ${index + 1}/${chunks.length}...`);
-        const response = await ai.models.generateContent({
-          model: 'gemini-3-flash-preview',
-          config: {
-            systemInstruction: `Você é um minerador de dados jurídico de alta precisão. Extraia TODOS os eventos relevantes (Pareceres, Notas, Citações, Acórdãos) deste trecho de processo.
-            
-            REQUISITO CRÍTICO DE LOCALIZAÇÃO:
-            Para cada evento, o campo 'location' DEVE conter obrigatoriamente:
-            1. O Número do Processo SEI (ex: 72000.XXXXXX/XXXX-XX).
-            2. A Página ou Folha exata no PDF.
-            3. O Nome ou Tipo detalhado do documento onde a informação foi encontrada.
-            
-            Formato esperado no campo 'location': "SEI [Nº] | Pág. [Nº] | [Tipo de Documento]"
-            
-            Foque em: Data, Tipo, Descrição sucinta e a Localização detalhada acima.
-            Trecho ${index + 1} de ${chunks.length}.`,
-            responseMimeType: "application/json",
-            responseSchema: chunkEventSchema
-          },
-          contents: chunk
-        });
-        
-        try {
-          const parsed = JSON.parse(response.text);
-          return parsed.events || [];
-        } catch (e) {
-          console.warn(`[Gemini] Falha ao parsear eventos do Bloco ${index + 1}`);
-          return [];
-        }
-      });
+      // Processar lotes SEQUENCIALMENTE com retry robusto para evitar erro 429
+      for (let i = 0; i < chunks.length; i++) {
+        let success = false;
+        let retries = 0;
+        const maxRetries = 5; // Aumentado para 5 tentativas
 
-      const results = await Promise.all(chunkPromises);
-      allEvents = results.flat();
-      console.log(`[Gemini] Total de eventos minerados nos blocos: ${allEvents.length}`);
+        while (!success && retries <= maxRetries) {
+          console.log(`[Gemini] Analisando Lote ${i + 1}/${chunks.length} (Tentativa ${retries + 1})...`);
+          try {
+            const response = await ai.models.generateContent({
+              model: 'gemini-3-flash-preview',
+              config: {
+                systemInstruction: `Você receberá o processo em Partes (Lotes). Identifique os marcos em cada lote e não tire conclusões finais até receber o comando [CONSOLIDAR]. Mantenha a memória dos fólios anteriores para evitar repetição de páginas.
+                
+                REQUISITO CRÍTICO DE LOCALIZAÇÃO:
+                Para cada evento, o campo 'location' DEVE conter obrigatoriamente:
+                1. O Número do Processo SEI (ex: 72000.XXXXXX/XXXX-XX).
+                2. A Página ou Folha exata no PDF.
+                3. O Nome ou Tipo detalhado do documento onde a informação foi encontrada.
+                
+                Formato esperado no campo 'location': "SEI [Nº] | Pág. [Nº] | [Tipo de Documento]"
+                
+                Trecho ${i + 1} de ${chunks.length}.`,
+                responseMimeType: "application/json",
+                responseSchema: chunkEventSchema
+              },
+              contents: chunks[i]
+            });
+            
+            const parsed = JSON.parse(response.text);
+            if (parsed.events) {
+              allEvents = [...allEvents, ...parsed.events];
+            }
+            success = true;
+            
+            // Pausa maior entre lotes (12 segundos = 5 RPM)
+            if (chunks.length > 1) {
+              await new Promise(resolve => setTimeout(resolve, 12000));
+            }
+          } catch (e: any) {
+            console.warn(`[Gemini] Falha no Lote ${i + 1} (Tentativa ${retries + 1}):`, e);
+            if (e.message?.includes("429")) {
+              retries++;
+              if (retries <= maxRetries) {
+                const waitTime = 20000 * retries; // Backoff exponencial simples: 20s, 40s, 60s...
+                console.log(`[Gemini] Limite atingido. Aguardando ${waitTime/1000} segundos para nova tentativa...`);
+                await new Promise(resolve => setTimeout(resolve, waitTime));
+              } else {
+                throw new Error("Limite de requisições da IA atingido após várias tentativas. Por favor, aguarde 2 minutos e tente novamente.");
+              }
+            } else {
+              throw e;
+            }
+          }
+        }
+      }
+      console.log(`[Gemini] Total de eventos minerados nos lotes: ${allEvents.length}`);
     }
 
-    // Chamada Final de Síntese e Extração de Metadados
+    // Chamada Final de Síntese e Extração de Metadados (Consolidação) com Retry
     const contextSample = pdfText.length > 800000 
       ? `${pdfText.substring(0, 400000)}\n\n[...]\n\n${pdfText.substring(pdfText.length - 400000)}`
       : pdfText;
 
-    const finalResponse = await ai.models.generateContent({
-      model: 'gemini-3-flash-preview',
-      config: {
-        systemInstruction: SIACT_SYSTEM_INSTRUCTION,
-        responseMimeType: "application/json",
-        responseSchema: finalResponseSchema
-      },
-      contents: `Analise o seguinte texto extraído de um processo administrativo e extraia os dados estruturados conforme o esquema. 
-      
-      IMPORTANTE PARA BAP (Portaria 121/2025):
-      Extraia os 12 itens do Art. 30 para o checklist:
-      I. Unidade Gestora (UG)
-      II. Beneficiário (Nome/CPF/CNPJ)
-      III. Responsáveis (Nome/CPF/CNPJ)
-      IV. Datas e Valor Original do Débito
-      V. Registro no Siconv/Siafi (Nº Convênio/Termo)
-      VI. Hiatos de Paralisação Identificados
-      VII. Número do Processo no Órgão de Origem
-      VIII. Número da TCE (se houver)
-      IX. Número da 1ª Ordem Bancária (OB)
-      X. Estágio Processual Atual
-      XI. Data do Prazo Original para Prestação de Contas
-      XII. Ato da Autoridade que determinou a instauração/arquivamento
+    let finalParsed: any = null;
+    let finalRetries = 0;
+    const maxFinalRetries = 4; // Aumentado para 4 tentativas
 
-      Se um item não for encontrado, marque o status como "⚠️ Manual" e a localização como "Não localizado".
+    while (!finalParsed && finalRetries <= maxFinalRetries) {
+      console.log(`[Gemini] Iniciando Consolidação Final (Tentativa ${finalRetries + 1})...`);
+      try {
+        const finalResponse = await ai.models.generateContent({
+          model: 'gemini-3-flash-preview',
+          config: {
+            systemInstruction: SYSTEM_INSTRUCTIONS_SIACT,
+            responseMimeType: "application/json",
+            responseSchema: finalResponseSchema
+          },
+          contents: `[CONSOLIDAR] Analise o seguinte texto extraído de um processo administrativo e extraia os dados estruturados conforme o esquema. 
+          
+          IMPORTANTE PARA BAP (Portaria 121/2025):
+          Extraia os 12 itens do Art. 30 para o checklist:
+          I. UG (Unidade Gestora)
+          II. Beneficiário (Nome/CPF/CNPJ)
+          III. Responsáveis (Nome/CPF/CNPJ)
+          IV. Datas e Valor Original do Débito
+          V. Registro no Siconv/Siafi (Nº Convênio/Termo)
+          VI. Hiatos de Paralisação Identificados
+          VII. Nº Processo no Órgão de Origem
+          VIII. Nº TCE (se houver)
+          IX. Nº 1ª OB (Ordem Bancária)
+          X. Estágio Processual Atual
+          XI. Data do Prazo Original para Prestação de Contas
+          XII. Ato da Autoridade que determinou a instauração/arquivamento
+    
+          REGRA DE COMPACTAÇÃO (UI_COMPACT_OUTPUT):
+          - Se uma data não for localizada, use "null".
+          - No checklist, use nomes curtos (ex: UG, OB).
+          - Formato de localização: [ID SEI] | [Pág].
+          - Descrições curtas e objetivas.
 
-      DADOS JÁ MINERADOS (EVENTOS):
-      ${JSON.stringify(allEvents)}
+          Se um item não for encontrado, marque o status como "⚠️ Manual" e a localização como "Não localizado".
+    
+          DADOS JÁ MINERADOS EM LOTES ANTERIORES (EVENTOS):
+          ${JSON.stringify(allEvents)}
+    
+          Abaixo você receberá o texto (ou amostra) do processo para extrair os metadados globais (Número, Valor, Fase) e gerar o parecer final.
+          Consolide os eventos minerados com novos eventos que encontrar no texto. Remova duplicatas e ordene cronologicamente.
+          
+          IMPORTANTE: Para TODOS os eventos, o campo 'location' DEVE seguir o formato: "SEI [Nº] | Pág. [Nº] | [Tipo de Documento]".
+          
+          Texto do Processo:
+          ${contextSample}`
+        });
 
-      Abaixo você receberá o texto (ou amostra) do processo para extrair os metadados globais (Número, Valor, Fase) e gerar o parecer final.
-      Consolide os eventos minerados com novos eventos que encontrar no texto. Remova duplicatas.
-      
-      IMPORTANTE: Para TODOS os eventos, o campo 'location' DEVE seguir o formato: "SEI [Nº] | Pág. [Nº] | [Tipo de Documento]".
-      
-      Texto do Processo:
-      ${contextSample}`
-    });
+        finalParsed = JSON.parse(finalResponse.text);
+      } catch (e: any) {
+        console.warn(`[Gemini] Falha na Consolidação Final (Tentativa ${finalRetries + 1}):`, e);
+        if (e.message?.includes("429")) {
+          finalRetries++;
+          if (finalRetries <= maxFinalRetries) {
+            const waitTime = 30000 * finalRetries; // Backoff: 30s, 60s, 90s...
+            console.log(`[Gemini] Limite atingido na consolidação. Aguardando ${waitTime/1000} segundos...`);
+            await new Promise(resolve => setTimeout(resolve, waitTime));
+          } else {
+            throw new Error("Limite de requisições da IA atingido na fase final após várias tentativas. Por favor, aguarde 2 minutos.");
+          }
+        } else {
+          throw e;
+        }
+      }
+    }
 
-    const parsed = JSON.parse(finalResponse.text);
+    const parsed = finalParsed;
     
     return {
       processNumber: parsed.processNumber || "Não Identificado",
@@ -334,6 +399,8 @@ export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: s
       hasCGUCertification: parsed.hasCGUCertification || false,
       hasConsensualSolution: parsed.hasConsensualSolution || false,
       isTCE: parsed.isTCE || parsed.processPhase?.toLowerCase().includes("tce") || parsed.processPhase?.toLowerCase().includes("tcu") || false,
+      eTCENumber: parsed.eTCENumber || "",
+      tceLocation: parsed.tceLocation || "",
       isAnalysable: parsed.isAnalysable ?? true,
       validationFlags: parsed.validationFlags || {
         pageRepetition: false,
@@ -385,6 +452,9 @@ export const generateLegalOpinion = async (
       DADOS DO PROCESSO PARA MINUTA:
       - Processo: ${data.processNumber}
       - Fase Identificada: ${data.processPhase}
+      - Já instaurada TCE: ${data.isTCE ? 'SIM' : 'NÃO'}
+      - Nº e-TCE: ${data.eTCENumber || 'Não localizado'}
+      - Localização Instauração: ${data.tceLocation || 'Não localizada'}
       - Premissa de Início da Prescrição: ${data.prescriptionStartPremise}
       - Valor: R$ ${data.debtValue.toLocaleString('pt-BR')}
       - Fato Gerador: ${data.dateOfFact}
@@ -398,65 +468,82 @@ export const generateLegalOpinion = async (
       2. Prescrição: ${prescription.status} (${prescription.details.join(' | ')})
       3. BAP: ${bap.status} (${bap.details.join(' | ')})
 
-      TAREFA: Gere a MINUTA DE DESPACHO (Padrão BAP - Portaria 121/2025) seguindo EXATAMENTE o modelo estrutural abaixo:
+      TAREFA: Gere a MINUTA DE DESPACHO (Padrão BAP - Portaria 121/2025) seguindo rigorosamente o Manual de Redação da Presidência da República (MRPR).
+      
+      DIRETRIZES MRPR:
+      - Impessoalidade, Concisão, Clareza e Formalidade.
+      - Uso de "Vossa Senhoria" ou "Vossa Excelência".
+      - Fecho: "Atenciosamente" ou "Respeitosamente".
 
-      [IDENTIFICAÇÃO DO ÓRGÃO / UNIDADE GESTORA]
+      ESTRUTURA DA MINUTA (Inicie diretamente pelo local/data ou vocativo):
 
-      ASSUNTO: Proposta de Cadastramento no Banco de Arquivamentos por Prescrição (BAP).
-      REFERÊNCIA: Processo Administrativo nº {{VII}} | e-TCE nº {{VIII}}.
+      PROCESSO: {{VII - Número do Processo}}
+      OBJETO: Análise de Prescrição e Elegibilidade ao BAP (Portaria 121/2025).
 
-      🤖 AVISO DE TRANSPARÊNCIA (IA): *Este documento foi gerado com o auxílio do SIACT (Inteligência Artificial). As informações aqui contidas foram extraídas por processamento de linguagem natural e visão computacional. É OBRIGATÓRIA A VALIDAÇÃO INTEGRAL DE TODOS OS DADOS, DATAS E PÁGINAS PELO SERVIDOR RESPONSÁVEL ANTES DA ASSINATURA. *
+      1. ANÁLISE TÉCNICA:
+      Identificada paralisação intercorrente superior a 5 anos entre {{Data_Inicio}} e {{Data_Fim}} (Art. 9º, IN 98/2024). Valor total de {{Valor}} enquadra-se no teto de R$ 6.000.000,00 para arquivamento.
 
-      1. RELATÓRIO DE ELEGIBILIDADE
-      Após análise técnica automatizada, verificou-se que o processo supra preenche os requisitos de admissibilidade previstos na Instrução Normativa-TCU nº 98/2024 e na Portaria-TCU nº 121/2025, a saber:
+      2. DADOS DO ART. 30 (CHECKLIST):
 
-      Paralisação Intercorrente: Caracterizada por hiato superior a 5 (cinco) anos, entre as datas {{VI_inicio}} e {{VI_fim}}, conforme Art. 9º da IN 98/2024.
+      UG Responsável: {{I}}
 
-      Materialidade: Valor histórico de {{IV_valor}}, inferior ao limite de R$ 6.000.000,00 estipulado para o BAP.
+      Beneficiário: {{II}}
 
-      2. DADOS PARA CADASTRAMENTO (ART. 30 - PORTARIA 121/2025)
-      I.   UG Responsável: {{I_ug}}
-      II.  Beneficiário: {{II_beneficiario}} (CPF/CNPJ: {{II_id}})
-      III. Responsáveis: {{III_lista_nomes}}
-      IV.  Origem do Recurso: {{IV_origem}}
-      V.   Registro Siconv/Siafi: {{V_registro}}
-      IX.  1ª Ordem Bancária: {{IX_ob}}
-      X.   Estágio Processual: {{X_estagio}}
+      1ª Ordem Bancária: {{IX}}
 
-      3. CONCLUSÃO E PROPOSTA
-      Diante da prescrição intercorrente identificada e do cumprimento dos requisitos do Art. 30, submeto a presente minuta para validação humana e posterior ato da autoridade competente para fins de arquivamento.
+      [OUTROS ITENS DO ART. 30...]
 
-      [Local e Data]
+      3. CONCLUSÃO:
+      Preenchidos os requisitos da Portaria 121/2025, sugere-se o cadastramento no Banco de Arquivamentos.
 
-      [NOME DO SERVIDOR / ANALISTA]
+      Selo de Transparência Final (OBRIGATÓRIO):
+      🤖 DOCUMENTO ELABORADO POR INTELIGÊNCIA ARTIFICIAL. Os dados técnicos e fólios citados foram extraídos pelo sistema SIACT v7.1 e devem ser validados pelo servidor responsável antes de qualquer decisão administrativa, em observância ao dever de cautela e revisão humana.
 
       ORIENTAÇÕES ADICIONAIS:
       - Substitua os placeholders {{...}} pelos dados reais extraídos.
       - Se um dado for incerto ou não localizado, use [DADO NÃO LOCALIZADO - PREENCHIMENTO MANUAL].
       - Utilize o tom de um Analista Sênior da COTEC/CGTV/MTur.
+      - PROIBIDO INCLUIR: Metadados de sistema ou códigos de interface.
     `;
 
+    const tryGenerate = async (model: string, maxRetries = 3) => {
+      let retries = 0;
+      while (retries <= maxRetries) {
+        try {
+          const response = await ai.models.generateContent({
+            model: model,
+            config: {
+              systemInstruction: SYSTEM_INSTRUCTIONS_SIACT,
+              temperature: 0.1
+            },
+            contents: prompt
+          });
+          return response.text;
+        } catch (error: any) {
+          if (error.message?.includes("429") && retries < maxRetries) {
+            retries++;
+            const waitTime = 15000 * retries;
+            console.warn(`[Gemini] 429 detectado em generateLegalOpinion (${model}). Aguardando ${waitTime/1000}s...`);
+            await new Promise(resolve => setTimeout(resolve, waitTime));
+          } else {
+            throw error;
+          }
+        }
+      }
+    };
+
     try {
-      const response = await ai.models.generateContent({
-        model: 'gemini-3.1-pro-preview',
-        config: {
-          systemInstruction: SIACT_SYSTEM_INSTRUCTION,
-          temperature: 0.1
-        },
-        contents: prompt
-      });
-      return response.text || "Não foi possível gerar o parecer. A IA retornou uma resposta vazia.";
+      const text = await tryGenerate('gemini-3.1-pro-preview');
+      return text || "Não foi possível gerar o parecer. A IA retornou uma resposta vazia.";
     } catch (primaryError) {
       console.warn("Falha no modelo Pro, tentando Flash...", primaryError);
-      const response = await ai.models.generateContent({
-        model: 'gemini-3-flash-preview',
-        config: {
-          systemInstruction: SIACT_SYSTEM_INSTRUCTION,
-          temperature: 0.1
-        },
-        contents: prompt
-      });
-      return response.text || "Não foi possível gerar o parecer (Flash).";
+      try {
+        const text = await tryGenerate('gemini-3-flash-preview');
+        return text || "Não foi possível gerar o parecer (Flash).";
+      } catch (secondaryError: any) {
+        console.error("Gemini Opinion Error (Flash):", secondaryError);
+        throw secondaryError;
+      }
     }
 
   } catch (error: any) {
@@ -473,7 +560,7 @@ export const createChatSession = (data: ProcessData, analysis: any) => {
   const ai = new GoogleGenAI({ apiKey });
   
   const context = `
-    ${SIACT_SYSTEM_INSTRUCTION}
+    ${SYSTEM_INSTRUCTIONS_SIACT}
 
     ---
     CONTEXTO ADICIONAL DO ASSISTENTE VIRTUAL:
@@ -496,6 +583,9 @@ export const createChatSession = (data: ProcessData, analysis: any) => {
     CONTEXTO DO PROCESSO ATUAL:
     - Número: ${data.processNumber}
     - Fase: ${data.processPhase}
+    - Já instaurada TCE: ${data.isTCE ? 'SIM' : 'NÃO'}
+    - Nº e-TCE: ${data.eTCENumber || 'Não localizado'}
+    - Localização Instauração: ${data.tceLocation || 'Não localizada'}
     - Valor: R$ ${data.debtValue}
     - Premissa de Início da Prescrição: ${data.prescriptionStartPremise}
     - Data de Início da Prescrição: ${data.prescriptionStartDate}

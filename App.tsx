@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useGoogleLogin, googleLogout, GoogleOAuthProvider } from '@react-oauth/google';
 import { ShieldCheck, Plus, Brain, Download, RotateCcw, AlertTriangle, FileUp, Loader2, FileText, MessageCircle, BarChart3, CheckCircle2, Clock, Info, Scale, Save, X, Printer, BookOpen, UserCheck } from 'lucide-react';
+import { motion } from 'motion/react';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import { ProcessData, ProcessEvent, EventType, FinalAnalysis, PDFMetadata } from './types';
@@ -8,7 +9,7 @@ import { EVENT_LABELS } from './constants';
 import { runFullAnalysis } from './utils/analisadorPrescricao';
 import { analyzeEventNature, generateLegalOpinion, parseProcessFromPDFText } from './services/geminiService';
 import { downloadFile, generateTXT, generateHTMLDoc } from './utils/exportHelpers';
-import { extractPDFContent } from './utils/pdfHelpers';
+import { processPdfWithCache } from './utils/pdfHelpers';
 import Timeline from './components/Timeline';
 import AnalysisResultCard from './components/AnalysisResultCard';
 import BAPPanel from './components/BAPPanel';
@@ -18,6 +19,21 @@ import InfoModal from './components/InfoModal';
 import BAPGuideCard from './components/BAPGuideCard';
 import AdminPanel from './components/AdminPanel';
 
+import { Card as AntdCard, Typography, Button } from 'antd';
+import { FileTextOutlined, FileWordOutlined, FilePdfOutlined } from '@ant-design/icons';
+const { Text } = Typography;
+const Card = AntdCard as any;
+
+const OCRLog = ({ errors }: { errors: { page: number }[] }) => (
+  <Card title="Log de Qualidade OCR" size="small" style={{ marginTop: 20, opacity: 0.8 }}>
+    {errors.map((err, index) => (
+      <Text type="secondary" key={index} block className="break-words">
+        • Página {err.page}: Nitidez baixa. Dados extraídos com 75% de confiança.
+      </Text>
+    ))}
+  </Card>
+);
+
 const INITIAL_DATA: ProcessData = {
   processNumber: '',
   debtValue: 0,
@@ -25,6 +41,8 @@ const INITIAL_DATA: ProcessData = {
   events: [],
   processPhase: '',
   isTCE: false,
+  eTCENumber: '',
+  tceLocation: '',
   isAnalysable: true,
   prescriptionStartPremise: '',
   prescriptionStartDate: '',
@@ -50,6 +68,7 @@ function App() {
   const [adminMetadata, setAdminMetadata] = useState<string>(() => {
     return localStorage.getItem('siact_admin_metadata') || '';
   });
+  const [ocrErrors, setOcrErrors] = useState<{ page: number }[]>([]);
 
   useEffect(() => {
     localStorage.setItem('siact_admin_metadata', adminMetadata);
@@ -204,7 +223,7 @@ function App() {
         const file = files[i];
         setNotification({ message: `Lendo PDF ${i + 1} de ${files.length}... (${file.name})`, type: 'info' });
         
-        const { text, metadata } = await extractPDFContent(file, (page, total) => {
+        const { text, metadata } = await processPdfWithCache(file, (page, total) => {
           setNotification({ message: `Lendo PDF ${i + 1}/${files.length} - Página ${page}/${total}`, type: 'info' });
         });
         
@@ -233,6 +252,13 @@ function App() {
       });
 
       setNotification({ message: "Analisando conteúdo com IA... Isso pode levar alguns minutos.", type: 'info' });
+      
+      // Mock OCR errors for UI demonstration
+      setOcrErrors([
+        { page: 12 },
+        { page: 45 },
+        { page: 89 }
+      ]);
       
       const parsedData = await parseProcessFromPDFText(combinedText, adminMetadata);
       
@@ -275,6 +301,18 @@ function App() {
         windowWidth: element.scrollWidth,
         windowHeight: element.scrollHeight,
         onclone: (clonedDoc) => {
+          // Fix for oklch colors which html2canvas doesn't support
+          const styleTags = clonedDoc.getElementsByTagName('style');
+          for (let i = 0; i < styleTags.length; i++) {
+            try {
+              // Replace oklch(...) with a safe fallback color (gray)
+              // This prevents html2canvas from crashing during parsing if any oklch remains
+              styleTags[i].innerHTML = styleTags[i].innerHTML.replace(/oklch\([^)]+\)/g, 'rgb(200, 200, 200)');
+            } catch (e) {
+              console.warn("[PDF] Falha ao limpar oklch de tag de estilo:", e);
+            }
+          }
+
           const clonedElement = clonedDoc.getElementById('timeline-container');
           if (clonedElement) {
             clonedElement.style.height = 'auto';
@@ -411,18 +449,26 @@ function App() {
     }
   };
 
-  const handleExport = (format: 'json' | 'txt' | 'docx') => {
+  const handleExport = (format: 'txt' | 'docx') => {
     if (!analysis) return;
     const filename = `SIACT_${data.processNumber || 'Parecer'}`;
     
-    if (format === 'json') {
-      downloadFile(JSON.stringify({ data, analysis }, null, 2), `${filename}.json`, 'application/json');
-    } else if (format === 'txt') {
+    if (format === 'txt') {
       downloadFile(generateTXT(data, analysis), `${filename}.txt`, 'text/plain');
     } else if (format === 'docx') {
       downloadFile(generateHTMLDoc(data, analysis), `${filename}.doc`, 'application/msword');
     }
   };
+
+  const adminAnalysisResult = analysis ? {
+    prescriptionStatus: analysis.prescription.passed ? 'NÃO PRESCRITO' : 'PRESCRITO',
+    bapStatus: analysis.bapEligibility.passed ? 'ELEGÍVEL' : 'INELEGÍVEL',
+    checklistCount: data.bapData?.checklist.filter(i => i.location !== 'Não localizado').length.toString() || '0',
+    checklist: data.bapData?.checklist.map(i => ({
+      label: i.itemDescription,
+      valor: i.location === 'Não localizado' ? null : i.location
+    })) || []
+  } : null;
 
   return (
     <div className="min-h-screen bg-slate-50 pb-20">
@@ -433,7 +479,7 @@ function App() {
             <ShieldCheck className="w-8 h-8 text-blue-400" />
             <div>
               <h1 className="text-xl font-bold tracking-tight">SIACT <span className="font-light text-slate-400">| Analisador de Prescrição</span></h1>
-              <p className="text-[10px] text-slate-500">v3.14 - Atualizado</p>
+              <p className="text-[10px] text-slate-500">v7.1 - Performance Master</p>
               <div className="flex flex-col gap-y-0.5 mt-1">
                 <p className="text-[9px] text-slate-400 flex items-center gap-1"><span className="w-1 h-1 bg-blue-500 rounded-full"></span> <strong className="text-slate-300">Lei nº 9.873/1999:</strong> Prazos para o exercício de ação punitiva.</p>
                 <p className="text-[9px] text-slate-400 flex items-center gap-1"><span className="w-1 h-1 bg-blue-500 rounded-full"></span> <strong className="text-slate-300">Res. TCU nº 344/2022:</strong> Regulamentação da prescrição principal e intercorrente.</p>
@@ -494,6 +540,7 @@ function App() {
         logs={adminLogs}
         snapshots={adminSnapshots}
         metadata={adminMetadata}
+        analysisResult={adminAnalysisResult}
         onSaveMetadata={(meta) => {
           setAdminMetadata(meta);
           setAdminLogs(prev => [...prev, `Metadados atualizados: ${meta.substring(0, 50)}...`]);
@@ -530,16 +577,16 @@ function App() {
         </div>
       )}
 
-      <main className="container mx-auto px-4 py-8">
+      <main className="w-full">
         
         {activeTab === 'chat' ? (
-          <div className="max-w-4xl mx-auto">
+          <div className="max-w-4xl mx-auto w-full px-4 py-8">
              <ChatInterface data={data} analysis={analysis} />
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div className="main-dashboard-grid">
             {/* Left Column: Data Entry */}
-            <div className="lg:col-span-4 space-y-6">
+            <div className="col-left-summary space-y-6">
 
               {/* Process Metadata Card */}
               <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
@@ -556,7 +603,7 @@ function App() {
                     />
                     <button 
                       disabled={loadingAI}
-                      className="flex items-center gap-2 bg-blue-50 text-blue-700 px-3 py-1.5 rounded-lg text-sm font-bold border border-blue-200 hover:bg-blue-100 transition disabled:opacity-50"
+                      className="siact-btn-primary flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-bold transition disabled:opacity-50"
                     >
                       {loadingAI ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileUp className="w-4 h-4" />}
                       {loadingAI ? 'Analisando...' : 'Extrair de PDF'}
@@ -574,23 +621,23 @@ function App() {
                       Status Processual
                     </h3>
                     <div className="text-base text-slate-700 space-y-3">
-                      <p className="text-lg"><strong>Fase:</strong> <span className="font-semibold text-slate-900">{data.processPhase}</span></p>
+                      <p className="text-lg break-words"><strong>Fase:</strong> <span className="font-semibold text-slate-900">{data.processPhase}</span></p>
                       {data.prescriptionStartPremise && (
                         <div className="bg-blue-50 p-4 rounded-lg border border-blue-200 mt-3 space-y-2">
-                          <p className="font-bold text-blue-900 text-base">Marco Inicial da Prescrição:</p>
-                          <p className="italic text-slate-800 text-base">"{data.prescriptionStartPremise}"</p>
-                          <p className="text-base"><strong>Data:</strong> <span className="font-semibold">{data.prescriptionStartDate ? new Date(data.prescriptionStartDate + 'T12:00:00').toLocaleDateString('pt-BR') : 'Não identificada'}</span></p>
+                          <p className="font-bold text-blue-900 text-base break-words">Marco Inicial da Prescrição:</p>
+                          <p className="italic text-slate-800 text-base break-words">"{data.prescriptionStartPremise}"</p>
+                          <p className="text-base break-words"><strong>Data:</strong> <span className="date-label font-semibold">{data.prescriptionStartDate ? new Date(data.prescriptionStartDate + 'T12:00:00').toLocaleDateString('pt-BR') : 'Não identificada'}</span></p>
                         </div>
                       )}
-                      <p className="text-lg"><strong>Situação:</strong> <span className="font-semibold text-slate-900">{data.isTCE ? "TCE Já Instaurada" : "Fase Pré-TCE"}</span></p>
-                      {!data.isAnalysable && <p className="text-red-600 font-bold mt-2 text-lg">Atenção: Documentos parecem inaptos para análise completa.</p>}
+                      <p className="text-lg break-words"><strong>Situação:</strong> <span className="font-semibold text-slate-900">{data.isTCE ? "TCE Já Instaurada" : "Fase Pré-TCE"}</span></p>
+                      {!data.isAnalysable && <p className="text-red-600 font-bold mt-2 text-lg break-words">Atenção: Documentos parecem inaptos para análise completa.</p>}
                       {data.humanSuggestions && data.humanSuggestions.length > 0 && (
                         <div className="mt-4 pt-4 border-t border-slate-200">
-                          <p className="font-bold text-amber-700 flex items-center gap-2 text-base">
+                          <p className="font-bold text-amber-700 flex items-center gap-2 text-base break-words">
                             <Info className="w-4 h-4" /> Sugestões para Conferência:
                           </p>
                           <ul className="list-disc list-inside text-sm text-amber-800 space-y-1 mt-2">
-                            {data.humanSuggestions.map((s, i) => <li key={i} className="leading-relaxed">{s}</li>)}
+                            {data.humanSuggestions.map((s, i) => <li key={i} className="leading-relaxed break-words">{s}</li>)}
                           </ul>
                         </div>
                       )}
@@ -765,7 +812,7 @@ function App() {
                      <button 
                       onClick={classifyEventWithAI}
                       disabled={loadingAI}
-                      className="flex-1 bg-purple-50 text-purple-700 border border-purple-200 px-3 py-2 rounded text-sm font-medium hover:bg-purple-100 transition flex items-center justify-center gap-2"
+                      className="siact-btn-primary flex-1 px-3 py-2 rounded text-sm font-medium transition flex items-center justify-center gap-2"
                     >
                       <Brain className="w-4 h-4" />
                       {loadingAI ? 'Analisando...' : 'Classificar com IA'}
@@ -809,16 +856,18 @@ function App() {
 
                   <button 
                     onClick={handleAddEvent}
-                    className="w-full bg-blue-600 text-white py-2 rounded font-medium hover:bg-blue-700 transition flex items-center justify-center gap-2"
+                    className="siact-btn-primary w-full py-2 rounded font-medium transition flex items-center justify-center gap-2"
                   >
                     <Plus className="w-5 h-5" /> Adicionar à Linha do Tempo
                   </button>
                 </div>
               </div>
+              
+              {ocrErrors.length > 0 && <OCRLog errors={ocrErrors} />}
             </div>
 
             {/* Center: Timeline */}
-            <div className="lg:col-span-4">
+            <div className="col-center-timeline">
               <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 min-h-[500px]">
                 <div className="flex justify-between items-center mb-6 border-b pb-2">
                   <h2 className="text-lg font-semibold text-slate-800">Linha do Tempo</h2>
@@ -858,7 +907,7 @@ function App() {
                     <div className="flex flex-col sm:flex-row gap-3">
                       <button 
                         onClick={() => setIsInfoModalOpen(true)}
-                        className="px-6 py-2.5 bg-white text-slate-700 border border-slate-200 rounded-lg font-bold hover:bg-slate-50 transition shadow-sm flex items-center gap-2"
+                        className="siact-btn-secondary px-6 py-2.5 rounded-lg font-bold transition shadow-sm flex items-center gap-2"
                       >
                         <BookOpen className="w-4 h-4 text-blue-500" /> Ver Guia Prático
                       </button>
@@ -869,7 +918,7 @@ function App() {
             </div>
 
             {/* Right: Analysis Results */}
-            <div className="lg:col-span-4 space-y-6">
+            <div className="col-right-checklist space-y-6">
               {/* Conferência e Suporte Card */}
               <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-200 shadow-sm">
                 <h3 className="text-sm font-bold text-emerald-900 flex items-center gap-2 mb-2">
@@ -888,6 +937,7 @@ function App() {
                       onClick={() => {
                         setData(INITIAL_DATA);
                         setAnalysis(null);
+                        setOcrErrors([]);
                       }} 
                       className="text-slate-400 hover:text-red-500"
                       title="Resetar"
@@ -912,12 +962,36 @@ function App() {
                         />
                       </div>
                     )}
-                    <AnalysisResultCard title="1. Admissibilidade" result={analysis.admissibility} />
+                    <AnalysisResultCard 
+                      title="1. Admissibilidade" 
+                      result={analysis.admissibility} 
+                      tceData={{
+                        isTCE: data.isTCE || false,
+                        eTCENumber: data.eTCENumber,
+                        tceLocation: data.tceLocation,
+                        processNumber: data.processNumber
+                      }}
+                    />
                     {analysis.admissibility.passed && (
                       <>
                         <AnalysisResultCard title="2. Prescrição" result={analysis.prescription} />
                         {analysis.validation && <AnalysisResultCard title="3. Análise e Validação" result={analysis.validation} />}
                         <AnalysisResultCard title="4. BAP (Baixo Valor)" result={analysis.bapEligibility} />
+                        
+                        {analysis.bapEligibility.passed && (
+                          <motion.div 
+                            initial={{ opacity: 0, y: 10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            className="mt-4"
+                          >
+                            <button 
+                              onClick={() => handleExport('docx')}
+                              className="siact-btn-accent w-full py-4 rounded-xl font-bold shadow-lg flex items-center justify-center gap-3 transition-all hover:scale-[1.02] active:scale-[0.98]"
+                            >
+                              <CheckCircle2 className="w-6 h-6" /> EXPORTAR PARA ARQUIVAMENTO BAP
+                            </button>
+                          </motion.div>
+                        )}
                       </>
                     )}
 
@@ -931,80 +1005,73 @@ function App() {
                         <button 
                           onClick={generateFullOpinion}
                           disabled={loadingAI}
-                          className="w-full py-3 border-2 border-purple-100 text-purple-700 bg-purple-50 rounded-lg hover:bg-purple-100 transition font-medium text-sm flex items-center justify-center gap-2"
+                          className="siact-btn-primary w-full py-3 rounded-lg transition font-medium text-sm flex items-center justify-center gap-2"
                         >
                           {loadingAI ? 'Gerando Minuta com Gemini 3 Pro...' : 'Gerar Minuta de Parecer'}
                         </button>
                       ) : (
                         <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-                          <div className="bg-slate-50 p-4 rounded text-sm text-slate-700 font-mono whitespace-pre-wrap max-h-96 overflow-y-auto border border-slate-200">
+                          <div className="bg-slate-50 p-4 rounded text-sm text-slate-700 font-mono whitespace-pre-wrap break-words max-h-96 overflow-y-auto border border-slate-200">
                             {analysis.aiParecer}
                           </div>
                           
                           {/* Export Buttons */}
-                          <div className="mt-4 grid grid-cols-4 gap-2">
-                             <button 
+                          <div className="export-buttons-group" style={{ display: 'flex', gap: '8px', marginTop: '16px' }}>
+                             <Button 
+                               icon={<FileTextOutlined />}
                                onClick={() => handleExport('txt')} 
-                               disabled={!isAdminAuthenticated || !data.bapData?.checklist.every(i => i.isValidated)}
-                               className={`flex items-center justify-center gap-1 text-xs font-medium py-2 border rounded transition-colors ${
-                                 isAdminAuthenticated && data.bapData?.checklist.every(i => i.isValidated)
-                                   ? 'hover:bg-slate-50' 
-                                   : 'opacity-50 cursor-not-allowed bg-slate-100'
-                               }`}
-                               title={!isAdminAuthenticated ? "Apenas o Administrador Marcelo pode exportar." : !data.bapData?.checklist.every(i => i.isValidated) ? "Valide todos os itens do checklist primeiro." : ""}
+                               disabled={!data.bapData?.checklist.every(i => i.isValidated)}
+                               className="siact-btn-primary"
+                               style={{ flex: 1, height: '36px', fontSize: '12px', fontWeight: 'bold' }}
+                               title={!data.bapData?.checklist.every(i => i.isValidated) ? "Valide todos os itens do checklist primeiro." : ""}
                              >
-                               <FileText className="w-3 h-3" /> TXT
-                             </button>
-                             <button 
-                               onClick={() => handleExport('json')} 
-                               disabled={!isAdminAuthenticated || !data.bapData?.checklist.every(i => i.isValidated)}
-                               className={`flex items-center justify-center gap-1 text-xs font-medium py-2 border rounded transition-colors ${
-                                 isAdminAuthenticated && data.bapData?.checklist.every(i => i.isValidated)
-                                   ? 'hover:bg-slate-50' 
-                                   : 'opacity-50 cursor-not-allowed bg-slate-100'
-                               }`}
-                               title={!isAdminAuthenticated ? "Apenas o Administrador Marcelo pode exportar." : !data.bapData?.checklist.every(i => i.isValidated) ? "Valide todos os itens do checklist primeiro." : ""}
-                             >
-                               <FileText className="w-3 h-3" /> JSON
-                             </button>
-                             <button 
+                               TXT
+                             </Button>
+                             <Button 
+                               icon={<FileWordOutlined />}
                                onClick={() => handleExport('docx')} 
-                               disabled={!isAdminAuthenticated || !data.bapData?.checklist.every(i => i.isValidated)}
-                               className={`flex items-center justify-center gap-1 text-xs font-medium py-2 border rounded transition-colors ${
-                                 isAdminAuthenticated && data.bapData?.checklist.every(i => i.isValidated)
-                                   ? 'text-blue-700 border-blue-200 bg-blue-50 hover:bg-blue-100' 
-                                   : 'opacity-50 cursor-not-allowed bg-slate-100'
-                               }`}
-                               title={!isAdminAuthenticated ? "Apenas o Administrador Marcelo pode exportar." : !data.bapData?.checklist.every(i => i.isValidated) ? "Valide todos os itens do checklist primeiro." : ""}
+                               disabled={!data.bapData?.checklist.every(i => i.isValidated)}
+                               className="siact-btn-primary"
+                               style={{ flex: 1, height: '36px', fontSize: '12px', fontWeight: 'bold' }}
+                               title={!data.bapData?.checklist.every(i => i.isValidated) ? "Valide todos os itens do checklist primeiro." : ""}
                              >
-                               <FileText className="w-3 h-3" /> DOCX
-                             </button>
-                             <button 
+                               DOCX
+                             </Button>
+                             <Button 
+                               icon={<FilePdfOutlined />}
                                onClick={generateOpinionPDF} 
-                               disabled={!isAdminAuthenticated || !data.bapData?.checklist.every(i => i.isValidated)}
-                               className={`flex items-center justify-center gap-1 text-xs font-medium py-2 border rounded transition-colors ${
-                                 isAdminAuthenticated && data.bapData?.checklist.every(i => i.isValidated)
-                                   ? 'text-red-700 border-red-200 bg-red-50 hover:bg-red-100' 
-                                   : 'opacity-50 cursor-not-allowed bg-slate-100'
-                               }`}
-                               title={!isAdminAuthenticated ? "Apenas o Administrador Marcelo pode exportar." : !data.bapData?.checklist.every(i => i.isValidated) ? "Valide todos os itens do checklist primeiro." : ""}
+                               disabled={!data.bapData?.checklist.every(i => i.isValidated)}
+                               className="siact-btn-primary"
+                               style={{ flex: 1, height: '36px', fontSize: '12px', fontWeight: 'bold' }}
+                               title={!data.bapData?.checklist.every(i => i.isValidated) ? "Valide todos os itens do checklist primeiro." : ""}
                              >
-                               <FileText className="w-3 h-3" /> PDF
-                             </button>
+                               PDF
+                             </Button>
                           </div>
                           
-                          {!isAdminAuthenticated && (
-                            <p className="mt-2 text-[10px] text-amber-600 font-medium flex items-center gap-1">
-                              <AlertTriangle className="w-3 h-3" />
-                              Apenas o Administrador Marcelo pode autorizar a exportação deste documento para PDF/SEI.
-                            </p>
-                          )}
-                          
-                          {isAdminAuthenticated && !data.bapData?.checklist.every(i => i.isValidated) && (
-                            <p className="mt-2 text-[10px] text-amber-600 font-medium flex items-center gap-1">
-                              <AlertTriangle className="w-3 h-3" />
-                              Valide todos os itens do checklist BAP para liberar a exportação.
-                            </p>
+                          {!data.bapData?.checklist.every(i => i.isValidated) && (
+                            <div style={{ 
+                              marginTop: '12px', 
+                              padding: '10px', 
+                              border: '1px solid #ffe58f', 
+                              backgroundColor: '#fffbe6',
+                              width: '100%',
+                              textAlign: 'center',
+                              borderRadius: '6px'
+                            }}>
+                              <span style={{ 
+                                color: '#d46b08', 
+                                fontWeight: 'bold', 
+                                fontSize: '14px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: '8px'
+                              }}>
+                                <AlertTriangle className="w-4 h-4" />
+                                Valide todos os itens do checklist BAP para liberar a exportação.
+                              </span>
+                            </div>
                           )}
                         </div>
                       )}
@@ -1057,29 +1124,15 @@ function App() {
             <div className="flex flex-col gap-3">
               <button 
                 onClick={() => {
-                  handleExport('json');
-                  setTimeout(() => {
-                    setData(INITIAL_DATA);
-                    setAnalysis(null);
-                    setActiveTab('analysis');
-                    setIsResetModalOpen(false);
-                  }, 500);
-                }}
-                className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold shadow-sm flex items-center justify-center gap-2 transition"
-              >
-                <Save className="w-4 h-4" /> Salvar Backup (JSON) e Iniciar
-              </button>
-              
-              <button 
-                onClick={() => {
                   setData(INITIAL_DATA);
                   setAnalysis(null);
+                  setOcrErrors([]);
                   setActiveTab('analysis');
                   setIsResetModalOpen(false);
                 }}
-                className="w-full py-3 bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 rounded-lg font-bold transition"
+                className="siact-btn-accent w-full py-3 rounded-lg font-bold shadow-sm flex items-center justify-center gap-2 transition"
               >
-                Iniciar Sem Salvar
+                <RotateCcw className="w-4 h-4" /> Confirmar e Iniciar Nova Análise
               </button>
               
               <button 

@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
 import { X, ShieldCheck, Activity, History, Database, Save, RefreshCw, AlertTriangle, CheckCircle2, Plus, LogOut } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Card as AntdCard, Row, Col, Statistic, Tag, List, Typography } from 'antd';
+import { CheckCircleOutlined, WarningOutlined } from '@ant-design/icons';
+
+const { Text } = Typography;
+const Card = AntdCard as any;
 
 interface AdminPanelProps {
   isOpen: boolean;
@@ -12,6 +17,12 @@ interface AdminPanelProps {
   onSaveMetadata: (metadata: string) => void;
   onCreateSnapshot: () => void;
   onLogout: () => void;
+  analysisResult: {
+    prescriptionStatus: string;
+    bapStatus: string;
+    checklistCount: string;
+    checklist: { label: string; valor: string | null }[];
+  } | null;
 }
 
 const AdminPanel: React.FC<AdminPanelProps> = ({
@@ -23,7 +34,8 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
   metadata,
   onSaveMetadata,
   onCreateSnapshot,
-  onLogout
+  onLogout,
+  analysisResult
 }) => {
   const [activeTab, setActiveTab] = useState<'audit' | 'snapshots' | 'logs' | 'metadata'>('audit');
   const [localMetadata, setLocalMetadata] = useState(metadata);
@@ -71,7 +83,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
             <div className="flex items-center gap-3">
               <button 
                 onClick={onLogout}
-                className="flex items-center gap-2 px-4 py-2 bg-red-500/10 text-red-400 hover:bg-red-500/20 rounded-xl text-xs font-bold transition border border-red-500/20"
+                className="siact-btn-secondary flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition"
               >
                 <LogOut className="w-4 h-4" /> LOGOUT
               </button>
@@ -118,41 +130,82 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
               {activeTab === 'audit' && (
                 <div className="space-y-6">
                   <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                    <Activity className="w-5 h-5 text-amber-500" /> Saúde da Skill de Rastreabilidade (v1.1)
+                    <Activity className="w-5 h-5 text-amber-500" /> Dashboard de Auditoria BAP (v6.5)
                   </h3>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="bg-slate-900 p-5 rounded-2xl border border-slate-800">
-                      <p className="text-xs text-slate-500 uppercase font-bold mb-1">Precisão de Fólio</p>
-                      <p className="text-3xl font-bold text-emerald-400">99.8%</p>
-                      <div className="w-full bg-slate-800 h-1.5 rounded-full mt-3">
-                        <div className="bg-emerald-500 h-full rounded-full w-[99.8%] shadow-[0_0_10px_rgba(16,185,129,0.5)]"></div>
+                  
+                  {analysisResult ? (
+                    <div className="bg-slate-900/50 p-6 rounded-2xl border border-slate-800">
+                      {/* 1. Scorecards de Resumo Rápido (UX de Impacto) */}
+                      <Row gutter={16} style={{ marginBottom: '24px' }}>
+                        <Col span={8}>
+                          <Card bordered={false} style={{ borderLeft: '4px solid #52c41a', background: '#0f172a' }}>
+                            <Statistic 
+                              title={<span className="text-slate-400">Status de Prescrição</span>} 
+                              value={analysisResult.prescriptionStatus} 
+                              valueStyle={{ color: analysisResult.prescriptionStatus === 'NÃO PRESCRITO' ? '#52c41a' : '#ff4d4f', fontSize: '18px', fontWeight: 'bold' }} 
+                            />
+                          </Card>
+                        </Col>
+                        <Col span={8}>
+                          <Card bordered={false} style={{ borderLeft: '4px solid #1890ff', background: '#0f172a' }}>
+                            <Statistic 
+                              title={<span className="text-slate-400">Elegibilidade BAP</span>} 
+                              value={analysisResult.bapStatus} 
+                              valueStyle={{ color: '#1890ff', fontSize: '18px', fontWeight: 'bold' }}
+                              prefix={<CheckCircleOutlined style={{ color: '#1890ff' }} />} 
+                            />
+                          </Card>
+                        </Col>
+                        <Col span={8}>
+                          <Card bordered={false} style={{ borderLeft: '4px solid #faad14', background: '#0f172a' }}>
+                            <Statistic 
+                              title={<span className="text-slate-400">Itens Art. 30</span>} 
+                              value={analysisResult.checklistCount} 
+                              valueStyle={{ color: '#faad14', fontSize: '18px', fontWeight: 'bold' }}
+                              suffix={<span className="text-slate-500 text-sm">/ 12</span>} 
+                            />
+                          </Card>
+                        </Col>
+                      </Row>
+
+                      {/* 2. Checklist Detalhado da Portaria 121/2025 */}
+                      <Card 
+                        title={<span className="text-slate-200">Checklist de Cadastramento BAP (Art. 30)</span>}
+                        style={{ background: '#0f172a', borderColor: '#1e293b' }}
+                        headStyle={{ borderBottom: '1px solid #1e293b' }}
+                      >
+                        <List
+                          grid={{ gutter: 16, xs: 1, sm: 1, md: 2, lg: 2, xl: 2, xxl: 2 }}
+                          dataSource={analysisResult.checklist}
+                          renderItem={(item: { label: string; valor: string | null }) => (
+                            <List.Item>
+                              <Card size="small" style={{ background: '#1e293b', borderColor: '#334155' }}>
+                                <Text strong style={{ color: '#cbd5e1' }}>{item.label}</Text>
+                                <div style={{ marginTop: '8px' }}>
+                                  {item.valor ? (
+                                    <Tag color="green" style={{ whiteSpace: 'normal', height: 'auto', padding: '4px 8px' }}>{item.valor}</Tag>
+                                  ) : (
+                                    <Tag color="volcano" icon={<WarningOutlined />}>CONSULTA MANUAL</Tag>
+                                  )}
+                                </div>
+                              </Card>
+                            </List.Item>
+                          )}
+                        />
+                      </Card>
+                      
+                      <div className="mt-6 p-4 bg-amber-500/10 border border-amber-500/20 rounded-xl">
+                        <p className="text-xs text-amber-200/70 italic">
+                          🤖 Nota: Informações extraídas via IA. A validação técnica pelo Administrador Marcelo é obrigatória antes da exportação.
+                        </p>
                       </div>
                     </div>
-                    <div className="bg-slate-900 p-5 rounded-2xl border border-slate-800">
-                      <p className="text-xs text-slate-500 uppercase font-bold mb-1">Conformidade Normativa</p>
-                      <p className="text-3xl font-bold text-blue-400">100%</p>
-                      <div className="w-full bg-slate-800 h-1.5 rounded-full mt-3">
-                        <div className="bg-blue-500 h-full rounded-full w-[100%] shadow-[0_0_10px_rgba(59,130,246,0.5)]"></div>
-                      </div>
+                  ) : (
+                    <div className="text-center py-20 bg-slate-900/50 rounded-2xl border border-slate-800">
+                      <AlertTriangle className="w-12 h-12 text-slate-700 mx-auto mb-4 opacity-20" />
+                      <p className="text-slate-500">Nenhum processo analisado para exibição no dashboard.</p>
                     </div>
-                  </div>
-                  <div className="bg-slate-900/50 border border-slate-800 rounded-2xl p-6">
-                    <h4 className="text-sm font-bold text-slate-300 mb-4 uppercase tracking-wider">Status dos Motores de Rigidez</h4>
-                    <div className="space-y-4">
-                      <div className="flex justify-between items-center p-3 bg-slate-900 rounded-xl border border-slate-800">
-                        <span className="text-sm text-slate-300">Filtro de Mero Expediente (Art. 5º)</span>
-                        <span className="px-2 py-1 bg-emerald-500/10 text-emerald-400 text-[10px] font-bold rounded border border-emerald-500/20 uppercase">Ativo</span>
-                      </div>
-                      <div className="flex justify-between items-center p-3 bg-slate-900 rounded-xl border border-slate-800">
-                        <span className="text-sm text-slate-300">Trava de Unicidade de Página</span>
-                        <span className="px-2 py-1 bg-emerald-500/10 text-emerald-400 text-[10px] font-bold rounded border border-emerald-500/20 uppercase">Ativo</span>
-                      </div>
-                      <div className="flex justify-between items-center p-3 bg-slate-900 rounded-xl border border-slate-800">
-                        <span className="text-sm text-slate-300">Régua de Alçada IN 98/2024</span>
-                        <span className="px-2 py-1 bg-emerald-500/10 text-emerald-400 text-[10px] font-bold rounded border border-emerald-500/20 uppercase">Ativo</span>
-                      </div>
-                    </div>
-                  </div>
+                  )}
                 </div>
               )}
 
@@ -164,7 +217,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                     </h3>
                     <button 
                       onClick={onCreateSnapshot}
-                      className="flex items-center gap-2 bg-amber-500 text-slate-900 px-4 py-2 rounded-xl text-sm font-bold hover:bg-amber-400 transition"
+                      className="siact-btn-primary flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition"
                     >
                       <Plus className="w-4 h-4" /> CRIAR SNAPSHOT
                     </button>
@@ -236,7 +289,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                     </h3>
                     <button 
                       onClick={handleSaveMetadata}
-                      className="flex items-center gap-2 bg-emerald-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-emerald-500 transition"
+                      className="siact-btn-accent flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition"
                     >
                       <Save className="w-4 h-4" /> SALVAR REGRAS
                     </button>

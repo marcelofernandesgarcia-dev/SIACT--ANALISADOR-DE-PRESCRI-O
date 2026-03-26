@@ -40,14 +40,17 @@ const performOCR = async (page: any, pageNum: number): Promise<string> => {
   return resultText;
 };
 
-export const extractPDFContent = async (
+/**
+ * Realiza a extração profunda (OCR + Texto) do PDF.
+ */
+export const executeDeepOCR = async (
   file: File, 
   onProgress?: (page: number, total: number) => void
 ): Promise<{ text: string; metadata: PDFMetadata }> => {
-  console.log(`[PDF] Iniciando extração: ${file.name}`);
+  console.log(`[PDF] Iniciando extração profunda: ${file.name}`);
   
   const timeoutPromise = new Promise((_, reject) => 
-    setTimeout(() => reject(new Error(`Timeout ao processar "${file.name}". O arquivo pode ser muito grande ou complexo.`)), 300000) // Aumentado para 5 min devido ao OCR
+    setTimeout(() => reject(new Error(`Timeout ao processar "${file.name}". O arquivo pode ser muito grande ou complexo.`)), 600000) // Aumentado para 10 min
   );
 
   const extractionPromise = (async () => {
@@ -117,4 +120,50 @@ export const extractPDFContent = async (
   })();
 
   return Promise.race([extractionPromise, timeoutPromise]) as Promise<{ text: string; metadata: PDFMetadata }>;
+};
+
+/**
+ * Gera um identificador único para o ficheiro para evitar OCR repetido.
+ */
+const generateFileHash = (file: File): string => {
+  return `siact_v6_${file.name}_${file.size}_${file.lastModified}`;
+};
+
+/**
+ * Extrai o conteúdo do PDF com suporte a Cache (localStorage).
+ */
+export const processPdfWithCache = async (
+  file: File, 
+  onProgress?: (page: number, total: number) => void
+): Promise<{ text: string; metadata: PDFMetadata }> => {
+  const fileHash = generateFileHash(file);
+  const cachedData = localStorage.getItem(fileHash);
+
+  // 2. Se existir no cache, retorna imediatamente
+  if (cachedData) {
+    console.log("SIACT: Dados recuperados do Cache Local.");
+    try {
+      const parsed = JSON.parse(cachedData);
+      // Simular progresso para UI
+      if (onProgress && parsed.metadata?.pageCount) {
+        onProgress(parsed.metadata.pageCount, parsed.metadata.pageCount);
+      }
+      return parsed;
+    } catch (e) {
+      console.warn("SIACT: Erro ao ler cache, reprocessando...");
+      localStorage.removeItem(fileHash);
+    }
+  }
+
+  // 3. Se não, executa a extração profunda (Processamento em Blocos/Deep OCR)
+  const result = await executeDeepOCR(file, onProgress); 
+  
+  // 4. Salva no cache para a próxima vez (com tratamento de erro para quota excedida)
+  try {
+    localStorage.setItem(fileHash, JSON.stringify(result));
+  } catch (e) {
+    console.warn("SIACT: Falha ao salvar no cache (Quota excedida).");
+  }
+  
+  return result;
 };

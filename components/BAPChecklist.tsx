@@ -25,51 +25,64 @@ const BAPChecklist: React.FC<BAPChecklistProps> = ({ data, onToggleValidation })
         </div>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse">
-          <thead>
-            <tr className="border-b border-slate-100 bg-slate-50/30">
-              <th className="text-left py-3 px-6 text-[10px] font-bold text-slate-400 uppercase tracking-wider w-16">Item</th>
-              <th className="text-left py-3 px-6 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Requisito Art. 30</th>
-              <th className="text-left py-3 px-6 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Informação Extraída</th>
-              <th className="text-center py-3 px-6 text-[10px] font-bold text-slate-400 uppercase tracking-wider w-20">Status</th>
-              <th className="text-center py-3 px-6 text-[10px] font-bold text-slate-400 uppercase tracking-wider w-20">Validar</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-50">
-            {data.map((item) => {
-              const isLocated = item.status.includes('✅');
-              return (
-                <tr key={item.id} className={`hover:bg-slate-50/50 transition-colors ${item.isValidated ? 'bg-emerald-50/30' : ''}`}>
-                  <td className="py-3 px-6 text-xs font-bold text-slate-500">{item.id}</td>
-                  <td className="py-3 px-6 text-xs font-medium text-slate-700">{item.itemDescription}</td>
-                  <td className="py-3 px-6 text-xs text-slate-600 italic">
+      <div className="divide-y divide-slate-100">
+        {data.map((item) => {
+          const isLocated = item.status.includes('✅');
+          return (
+            <div key={item.id} className={`checklist-item p-4 sm:p-6 hover:bg-slate-50/50 transition-colors flex flex-col sm:flex-row sm:items-center gap-4 ${item.isValidated ? 'bg-emerald-50/30' : ''}`}>
+              <div className="flex items-center gap-3 sm:w-16 shrink-0">
+                <span className="text-xs font-bold text-slate-400">#{item.id}</span>
+                <div className="sm:hidden">
+                  {isLocated ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                  ) : (
+                    <AlertTriangle className="w-4 h-4 text-amber-500" />
+                  )}
+                </div>
+              </div>
+              
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-bold text-slate-700 mb-1 break-words uppercase tracking-tight">
+                  {item.itemDescription}
+                </p>
+                <div className="bg-slate-50 p-2 rounded border border-slate-100 checklist-data">
+                  <p className="text-xs text-slate-600 italic break-all">
                     {item.location || 'Não localizado'}
-                  </td>
-                  <td className="py-3 px-6 flex justify-center">
-                    {isLocated ? (
-                      <CheckCircle2 className="w-5 h-5 text-emerald-500" />
-                    ) : (
-                      <AlertTriangle className="w-5 h-5 text-amber-500" />
-                    )}
-                  </td>
-                  <td className="py-3 px-6">
-                    <button 
-                      onClick={() => onToggleValidation(item.id)}
-                      className="flex items-center justify-center w-full"
-                    >
-                      {item.isValidated ? (
-                        <CheckSquare className="w-5 h-5 text-emerald-600" />
-                      ) : (
-                        <Square className="w-5 h-5 text-slate-300 hover:text-blue-400 transition-colors" />
-                      )}
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between sm:justify-end gap-6 sm:w-40 shrink-0">
+                <div className="hidden sm:block">
+                  {isLocated ? (
+                    <div className="flex items-center gap-1.5 text-emerald-600 text-[10px] font-bold">
+                      <CheckCircle2 className="w-4 h-4" /> LOCALIZADO
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 text-amber-600 text-[10px] font-bold">
+                      <AlertTriangle className="w-4 h-4" /> AUSENTE
+                    </div>
+                  )}
+                </div>
+
+                <button 
+                  onClick={() => onToggleValidation(item.id)}
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all border ${
+                    item.isValidated 
+                      ? 'siact-btn-validated' 
+                      : 'siact-btn-primary'
+                  }`}
+                >
+                  {item.isValidated ? (
+                    <><CheckSquare className="w-3.5 h-3.5" /> VALIDADO</>
+                  ) : (
+                    <><Square className="w-3.5 h-3.5" /> VALIDAR</>
+                  )}
+                </button>
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       {data.some(item => !item.status.includes('✅')) && (

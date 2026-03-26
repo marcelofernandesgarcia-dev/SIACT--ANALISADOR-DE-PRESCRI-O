@@ -1,14 +1,21 @@
 import React from 'react';
 import { AnalysisStepResult, AnalysisStatus } from '../types';
-import { CheckCircle, XCircle, AlertTriangle } from 'lucide-react';
+import { CheckCircle, XCircle, AlertTriangle, FolderOpen } from 'lucide-react';
 
 interface Props {
   result: AnalysisStepResult;
   title: string;
+  tceData?: {
+    isTCE: boolean;
+    eTCENumber?: string;
+    tceLocation?: string;
+    processNumber?: string;
+  };
 }
 
-const AnalysisResultCard: React.FC<Props> = ({ result, title }) => {
+const AnalysisResultCard: React.FC<Props> = ({ result, title, tceData }) => {
   const isBAP = title.toUpperCase().includes("BAP");
+  const isAdmissibility = title.toUpperCase().includes("ADMISSIBILIDADE");
   const needsManual = result.details.some(d => 
     d.toLowerCase().includes("manual") || 
     d.toLowerCase().includes("julgado recente") ||
@@ -61,7 +68,7 @@ const AnalysisResultCard: React.FC<Props> = ({ result, title }) => {
       </div>
       <div className="space-y-2">
         {result.details.map((detail, idx) => (
-          <p key={idx} className={`text-sm ${isBAP && result.status === AnalysisStatus.BAP_ELIGIBLE ? 'font-medium' : 'opacity-90'}`}>
+          <p key={idx} className={`text-sm break-words ${isBAP && result.status === AnalysisStatus.BAP_ELIGIBLE ? 'font-medium' : 'opacity-90'}`}>
             • {detail}
           </p>
         ))}
@@ -82,6 +89,35 @@ const AnalysisResultCard: React.FC<Props> = ({ result, title }) => {
             result.status === AnalysisStatus.PENDING ? 'PENDENTE' : result.status
           }
         </span>
+        
+        {isAdmissibility && tceData?.isTCE && (
+          <div className="mt-4 pt-3 border-t border-black/5 animate-in fade-in slide-in-from-top-1 duration-300 instauration-data-container">
+            <div className="flex items-center gap-2 text-sm font-bold mb-3">
+              <FolderOpen className="w-4 h-4" />
+              <span>Dados de Instauração:</span>
+            </div>
+            <div className="space-y-3 pl-4 text-xs font-medium">
+              <div className="flex flex-col gap-1">
+                <span className="opacity-70">• Nº e-TCE:</span>
+                <span className="break-all pl-3 text-slate-900 font-bold">
+                  {tceData.eTCENumber || "[⚠️ NÃO LOCALIZADO - VERIFICAR MANUALMENTE]"}
+                </span>
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="opacity-70">• Processo:</span>
+                <span className="break-all pl-3 text-slate-900">
+                  {tceData.processNumber || "Não identificado"}
+                </span>
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="opacity-70">• Referência:</span>
+                <span className="break-all pl-3 text-slate-900 italic">
+                  {tceData.tceLocation || "Não localizada"}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

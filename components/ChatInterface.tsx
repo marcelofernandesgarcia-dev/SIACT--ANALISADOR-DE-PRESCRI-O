@@ -134,7 +134,7 @@ const ChatInterface: React.FC<ChatProps> = ({ data, analysis }) => {
         </p>
         <button
           onClick={handleOpenKeyDialog}
-          className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-lg font-bold transition flex items-center gap-2"
+          className="siact-btn-primary px-6 py-2 rounded-lg font-bold transition flex items-center gap-2"
         >
           Selecionar Chave de API
         </button>
@@ -177,7 +177,7 @@ const ChatInterface: React.FC<ChatProps> = ({ data, analysis }) => {
                   : 'bg-white border border-slate-200 text-slate-800 rounded-bl-none shadow-sm'
               }`}
             >
-              <p className="whitespace-pre-wrap">{msg.text}</p>
+              <p className="whitespace-pre-wrap break-words">{msg.text}</p>
               <span className={`text-[10px] block mt-1 ${msg.role === 'user' ? 'text-blue-200' : 'text-slate-400'}`}>
                 {msg.timestamp.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
               </span>
@@ -207,7 +207,7 @@ const ChatInterface: React.FC<ChatProps> = ({ data, analysis }) => {
           <button
             onClick={handleSend}
             disabled={loading || !input.trim()}
-            className="bg-blue-600 text-white p-2 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition"
+            className="siact-btn-primary p-2 rounded-lg disabled:opacity-50 transition"
           >
             <Send className="w-5 h-5" />
           </button>

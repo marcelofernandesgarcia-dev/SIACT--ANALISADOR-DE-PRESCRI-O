@@ -521,7 +521,7 @@ const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose, showCloseButton 
           <div className="p-6 border-t border-slate-100 bg-slate-50 flex justify-end">
             <button 
               onClick={onClose}
-              className="px-6 py-2 bg-slate-800 text-white rounded-lg font-bold hover:bg-slate-700 transition-colors"
+              className="siact-btn-primary px-6 py-2 rounded-lg font-bold transition-colors"
             >
               Entendido
             </button>

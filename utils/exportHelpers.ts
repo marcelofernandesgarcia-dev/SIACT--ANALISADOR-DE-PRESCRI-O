@@ -13,37 +13,14 @@ export const downloadFile = (content: string, filename: string, type: string) =>
 };
 
 export const generateTXT = (data: ProcessData, analysis: FinalAnalysis) => {
-  const lines = [
-    `SIACT - PARECER TÉCNICO DE PRESCRIÇÃO`,
-    `=====================================`,
-    `Processo: ${data.processNumber}`,
-    `Data Fato: ${data.dateOfFact}`,
-    `Valor: R$ ${data.debtValue}`,
-    ``,
-    `ANÁLISE AUTOMÁTICA`,
-    `------------------`,
-    `1. Admissibilidade: ${analysis.admissibility.status}`,
-    `2. Prescrição: ${analysis.prescription.status}`,
-    `3. BAP: ${analysis.bapEligibility.status}`,
-    ``,
-    `PARECER DETALHADO (IA)`,
-    `----------------------`,
-    analysis.aiParecer || "Parecer não gerado."
-  ];
-  return lines.join('\n');
+  return analysis.aiParecer || "Parecer não gerado.";
 };
 
 export const generateHTMLDoc = (data: ProcessData, analysis: FinalAnalysis) => {
   return `
     <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
-    <head><meta charset='utf-8'><title>Parecer SIACT</title></head>
-    <body>
-      <h1>SIACT - Parecer Técnico</h1>
-      <h2>Dados do Processo</h2>
-      <p><strong>Processo:</strong> ${data.processNumber}</p>
-      <p><strong>Valor:</strong> R$ ${data.debtValue}</p>
-      <hr/>
-      <h2>Parecer Gerado</h2>
+    <head><meta charset='utf-8'><title>Parecer SIACT - ${data.processNumber}</title></head>
+    <body style="font-family: 'Times New Roman', serif; line-height: 1.5; padding: 2cm;">
       <div style="white-space: pre-wrap;">${analysis.aiParecer || 'Pendente'}</div>
     </body>
     </html>
