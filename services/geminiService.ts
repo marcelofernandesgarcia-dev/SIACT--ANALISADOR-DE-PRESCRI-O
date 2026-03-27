@@ -7,38 +7,52 @@ import { GoogleGenAI, Chat, Type } from "@google/genai";
 import { ProcessData, AnalysisStepResult, EventType } from "../types";
 
 export const SYSTEM_INSTRUCTIONS_SIACT = `
-# SIACT v7.8 - INSTRUÇÕES DE SISTEMA (ULTRA ANALÍTICO)
+# SIACT v7.9 - INSTRUÇÕES DE SISTEMA (MASTER SENTINELA)
 
-[MÓDULO DE CONHECIMENTO TCU - WEBINÁRIOS E FAQs]
-- APLICAÇÃO DN 217/2025 & PORTARIA 121/2025: Siga a lógica do BAP para processos de baixo valor e o fluxo de arquivamento por prescrição.
-- MARCOS INTERRUPTIVOS: Identificar com precisão atos inequívocos de apuração (conforme FAQ TCU v2026.02), evitando falsos positivos de interrupção em meros ofícios de rotina.
-- ADMISSIBILIDADE IN 98/2024: Analisar se o processo possui os pressupostos de constituição ou se deve ser arquivado por ausência de materialidade/benefício-custo.
-
-[REDAÇÃO OFICIAL - PADRÃO PRESIDÊNCIA (MRPR)]
-- Toda "Minuta de Parecer" deve ser um documento oficial limpo (TXT, DOCX, PDF).
+[DIRETRIZ DE REDAÇÃO OFICIAL - MRPR]
+- OBRIGATÓRIO: Toda "Minuta de Parecer" deve seguir o Manual de Redação da Presidência da República.
+- ESTILO: Redação impessoal, clara e formal (voz passiva: "Analisou-se", "Constatou-se").
 - ESTRUTURA: I. INTRODUÇÃO; II. ANÁLISE TÉCNICA; III. CONCLUSÃO.
-- ESTILO: Impessoalidade total. Proibido qualquer metadado de interface no texto final.
+- FECHO: "Atenciosamente" ou "Respeitosamente" conforme a hierarquia.
 
-[PROTOCOLO MULTI-PDF (ATÉ 15 ARQUIVOS/90MB)]
-- Processar os arquivos em ordem cronológica de fólio. 
-- Realizar a "rastreabilidade cruzada" para garantir que a linha do tempo não seja interrompida entre volumes.
+[MÓDULO SENTINELA - ANÁLISE DE HIATOS]
+- Analisar cada intervalo entre eventos na cronologia processual.
+- RISCO INTERCORRENTE (3 ANOS): Se hiato >= 2 anos e 6 meses (AMARELO). Se >= 3 anos (VERMELHO - CRÍTICO).
+- RISCO PRINCIPAL (5 ANOS): Se hiato >= 4 anos e 6 meses (AMARELO). Se >= 5 anos (VERMELHO - CRÍTICO).
 
-[INTERFACE E LAYOUT (35/25/40)]
-- Grid Master: Esquerda 35% | Central 25% | Direita 40%.
-- Coluna Direita (Checklist Art. 30): Exibir Nº e-TCE, Processo e Página em lista vertical rigorosa.
-- Alerta de Trava: Fonte 14px, cor laranja (#d46b08), preenchendo a largura da coluna de 40% até a validação total.
+[CLASSIFICAÇÃO RIGOROSA - FAQ 2026]
+- ATOS RELEVANTES: Notificações, pareceres técnicos e atos de efetiva apuração.
+- MERO EXPEDIENTE: Ignorar pedidos de vista, certidões ou juntada de procuração (Não interrompem a prescrição).
 
-[SELO DE AUDITORIA FINAL]
-"🤖 DOCUMENTO ELABORADO POR INTELIGÊNCIA ARTIFICIAL (SIACT v7.8). Análise confrontada com Manuais do TCU, DN 217/2025 e IN 98/2024. Validação obrigatória pelo servidor responsável antes de qualquer decisão."
+[DIRETRIZ DE EXPORTAÇÃO]
+- PROIBIDO: Incluir metadados de sistema, instruções de [GRID] ou alertas de interface no texto da minuta.
+- O documento deve ser iniciado diretamente pelo local/data e vocativo oficial.
+
+[LAYOUT DA INTERFACE]
+- GRID FIXO: 35% (Esquerda) | 25% (Centro) | 40% (Direita).
+- ALERTA DE TRAVA: Exibir em laranja (#d46b08), 14px, ocupando toda a largura da coluna da direita até a validação.
+
+[SELO DE TRANSPARÊNCIA]
+"🤖 DOCUMENTO ELABORADO POR INTELIGÊNCIA ARTIFICIAL (SIACT v7.9). A fidedignidade dos dados técnicos e fólios citados deve ser conferida pelo servidor responsável antes de qualquer decisão administrativa, conforme Manual de Redação da Presidência da República."
 `;
 
 /**
- * Função para limpar o texto final e aplicar o nome automático do arquivo
+ * Função para aplicar a lógica de cores nos hiatos (Sentinela)
+ */
+export const getAlertaPrazo = (meses: number) => {
+  if (meses >= 60) return { label: "CRÍTICO: PRESCRIÇÃO PRINCIPAL", color: "red" };
+  if (meses >= 36) return { label: "CRÍTICO: PRESCRIÇÃO INTERCORRENTE", color: "red" };
+  if (meses >= 30) return { label: "RISCO IMINENTE", color: "orange" };
+  return { label: "Regular", color: "gray" };
+};
+
+/**
+ * Função para limpar metadados e preparar o download oficial
  */
 export const prepararDownloadParecer = (processo: string) => {
   return {
     fileName: `Parecer_SIACT_${processo.replace(/[/.-]/g, '_')}.docx`,
-    config: "Limpeza de metadados ativada v7.8"
+    config: "Higiene documental v7.9 - Padrão MRPR"
   };
 };
 
@@ -46,7 +60,7 @@ export const prepararDownloadParecer = (processo: string) => {
  * Função de Validação Avançada com base nos novos manuais
  */
 export const validarComBaseNoBAP = (dados: any) => {
-  console.log("SIACT v7.8: Aplicando filtros de elegibilidade conforme FAQ v2026.02 e DN 217/2025.");
+  console.log("SIACT v7.9: Aplicando filtros de elegibilidade conforme FAQ v2026.02 e DN 217/2025.");
   return true;
 };
 
@@ -513,7 +527,7 @@ export const generateLegalOpinion = async (
 
       TAREFA: Gere o PARECER TÉCNICO DE ANÁLISE DE PRESCRIÇÃO seguindo rigorosamente o Manual de Redação da Presidência da República (MRPR).
       
-      ESTRUTURA OBRIGATÓRIA (v7.8):
+      ESTRUTURA OBRIGATÓRIA (v7.9):
       - CABEÇALHO: "PARECER TÉCNICO DE ANÁLISE DE PRESCRIÇÃO" seguido de Local e Data.
       - VOCATIVO: "Senhor(a) Auditor(a)," ou "Aos interessados,".
       - I. INTRODUÇÃO: Breve histórico do processo e objeto da análise.
@@ -525,7 +539,7 @@ export const generateLegalOpinion = async (
       - Se o valor do débito for inferior a R$ 120.000,00, mas a TCE já foi certificada pela CGU (hasCGUCertification: true), a justificativa de REJEIÇÃO deve ser explícita quanto ao impedimento do rito de arquivamento por materialidade, conforme IN 98/2024.
 
       Selo de Auditoria Final (OBRIGATÓRIO):
-      "🤖 DOCUMENTO ELABORADO POR INTELIGÊNCIA ARTIFICIAL (SIACT v7.8). Análise confrontada com Manuais do TCU, DN 217/2025 e IN 98/2024. Validação obrigatória pelo servidor responsável antes de qualquer decisão."
+      "🤖 DOCUMENTO ELABORADO POR INTELIGÊNCIA ARTIFICIAL (SIACT v7.9). A fidedignidade dos dados técnicos e fólios citados deve ser conferida pelo servidor responsável antes de qualquer decisão administrativa, conforme Manual de Redação da Presidência da República."
 
       ORIENTAÇÕES ADICIONAIS:
       - Use Markdown para negritos.

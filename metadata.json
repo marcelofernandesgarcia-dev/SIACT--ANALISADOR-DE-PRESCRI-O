@@ -1,5 +1,5 @@
 {
-  "name": "SIACT - Analisador de Prescrição v7.8",
-  "description": "Sistema Inteligente de Análise e Controle de Tomadas de Contas (v7.8 - Performance Master). Integra OCR Profundo, Cache Local e Módulo BAP Manager (Portaria TCU 121/2025).",
+  "name": "SIACT - Analisador de Prescrição v7.9",
+  "description": "Sistema Inteligente de Análise e Controle de Tomadas de Contas (v7.9 - Performance Master). Integra OCR Profundo, Cache Local e Módulo BAP Manager (Portaria TCU 121/2025).",
   "requestFramePermissions": []
 }
