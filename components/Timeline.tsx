@@ -2,7 +2,7 @@ import React from 'react';
 import { ProcessEvent, EventType } from '../types';
 import { EVENT_LABELS, TCU_CONFIG } from '../constants';
 import { formatTimeGap } from '../utils/analisadorPrescricao';
-import { AlertCircle, CheckCircle2, FileText, Gavel, Mail, Archive, Clock, AlertTriangle, ShieldCheck, BookOpen } from 'lucide-react';
+import { AlertCircle, FileText, Gavel, Mail, Archive, Clock, AlertTriangle } from 'lucide-react';
 
 interface TimelineProps {
   events: ProcessEvent[];
@@ -112,23 +112,15 @@ const Timeline: React.FC<TimelineProps> = ({ events, factDate, prescriptionStart
                   )}
                 </div>
                 <p className="text-sm text-slate-800 font-medium break-words">{event.description}</p>
-                {event.location && (
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {event.location.split('|').map((part, i) => (
-                      <span key={i} className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-1 rounded border border-slate-200 flex items-center gap-1 max-w-full overflow-hidden">
-                        <span className="shrink-0">
-                          {part.toLowerCase().includes('sei') ? <ShieldCheck className="w-3 h-3 text-blue-500" /> : 
-                           part.toLowerCase().includes('pág') || part.toLowerCase().includes('fl') ? <BookOpen className="w-3 h-3 text-emerald-500" /> : 
-                           part.includes('⚠️') ? <AlertTriangle className="w-3 h-3 text-amber-500" /> :
-                           <FileText className="w-3 h-3 text-slate-400" />}
-                        </span>
-                        <span className="break-all truncate hover:whitespace-normal hover:overflow-visible transition-all">
-                          {part.trim()}
-                        </span>
-                      </span>
-                    ))}
-                  </div>
-                )}
+                
+                <div className="mt-2 p-2 bg-blue-50 border-l-4 border-blue-400 rounded">
+                  <p className="text-[10px] font-bold text-blue-800 uppercase tracking-tight">
+                    Referência de Auditoria:
+                  </p>
+                  <p className="text-[11px] font-mono text-blue-700 break-words">
+                    {event.location || "Localização não identificada"}
+                  </p>
+                </div>
               </div>
               <div className="mt-2 sm:mt-0 text-right">
                 <span className="date-label text-sm font-mono text-slate-500">{new Date(event.date + 'T00:00:00').toLocaleDateString('pt-BR')}</span>

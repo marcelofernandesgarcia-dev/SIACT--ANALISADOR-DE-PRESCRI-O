@@ -21,6 +21,39 @@ const yearsBetween = (d1: Date, d2: Date): number => {
   return daysBetween(d1, d2) / 365.25;
 };
 
+/**
+ * Ordenação Logística: Data (Cronológica) + Página (Fólio)
+ */
+const sortEvents = (events: ProcessEvent[]): ProcessEvent[] => {
+  return [...events].sort((a, b) => {
+    // 1º Critério: Data
+    const dateCompare = (a.date || '').localeCompare(b.date || '');
+    if (dateCompare !== 0) return dateCompare;
+
+    // 2º Critério: Número da Página (extrair apenas números da string location)
+    const pageA = parseInt(a.location?.match(/\d+/)?.[0] || "0");
+    const pageB = parseInt(b.location?.match(/\d+/)?.[0] || "0");
+    return pageA - pageB;
+  });
+};
+
+export const ordenarEventosLogicos = (eventos: ProcessEvent[]) => {
+  return [...eventos].sort((a, b) => {
+    // 1º Critério: Data Cronológica
+    const dataA = new Date(a.date).getTime();
+    const dataB = new Date(b.date).getTime();
+    if (dataA !== dataB) return dataA - dataB;
+
+    // 2º Critério: Número da Página (extraído da string location)
+    const extrairPagina = (loc: string) => {
+      const match = loc.match(/Pág\.\s*(\d+)/i);
+      return match ? parseInt(match[1], 10) : 0;
+    };
+
+    return extrairPagina(a.location) - extrairPagina(b.location);
+  });
+};
+
 export const formatTimeGap = (d1: Date, d2: Date): string => {
   let start = new Date(d1);
   let end = new Date(d2);
@@ -72,9 +105,9 @@ export const checkAdmissibility = (data: ProcessData, config: typeof TCU_CONFIG 
 
   // 2. Temporality (Time between Fact and First Citation/Order)
   // Finding the first citation or order of citation
-  const firstInterruptive = data.events
+  const firstInterruptive = sortEvents(data.events)
     .filter(e => e.type === EventType.CITACAO || e.type === EventType.OUTRO_MARCO) // Simplified
-    .sort((a, b) => safeLocaleCompare(a.date, b.date))[0];
+    [0];
 
   const factDate = parseDate(data.dateOfFact);
   const prescriptionStartDate = data.prescriptionStartDate ? parseDate(data.prescriptionStartDate) : factDate;
@@ -111,9 +144,8 @@ export const checkPrescription = (data: ProcessData, config: typeof TCU_CONFIG =
   let isPrescribed = false;
 
   // Sort events
-  const sortedEvents = [...data.events]
-    .filter(e => e.isInterruptive && e.date) // Only consider interruptive events for Principal Prescription
-    .sort((a, b) => safeLocaleCompare(a.date, b.date));
+  const sortedEvents = sortEvents(data.events)
+    .filter(e => e.isInterruptive && e.date); // Only consider interruptive events for Principal Prescription
 
   // Add Prescription Start Date as start point if not in events
   const startDateStr = data.prescriptionStartDate || data.dateOfFact;
@@ -145,9 +177,8 @@ export const checkPrescription = (data: ProcessData, config: typeof TCU_CONFIG =
   // 2.2 Intercurrent Prescription (3 years of paralysis)
   // Requires analyzing ALL events (including mero expediente) to find gaps where process stalled.
   // For this V1, we simplify: we look for gaps in the full event list (including non-interruptive)
-  const allEvents = [...data.events]
-    .filter(e => e.date)
-    .sort((a, b) => safeLocaleCompare(a.date, b.date));
+  const allEvents = sortEvents(data.events)
+    .filter(e => e.date);
   for (let i = 0; i < allEvents.length - 1; i++) {
      const current = allEvents[i];
      const next = allEvents[i+1];
@@ -184,9 +215,8 @@ export const checkValidation = (data: ProcessData, config: typeof TCU_CONFIG = T
   );
 
   if (hasTCUJudgment) {
-    const lastJudgment = [...data.events]
+    const lastJudgment = sortEvents(data.events)
       .filter(e => e.type === EventType.DECISAO_CONDENATORIA || e.description.toLowerCase().includes("acórdão"))
-      .sort((a, b) => safeLocaleCompare(a.date, b.date))
       .pop();
     
     details.push(`Processo já julgado pelo TCU. Último julgado identificado em ${lastJudgment?.date}.`);

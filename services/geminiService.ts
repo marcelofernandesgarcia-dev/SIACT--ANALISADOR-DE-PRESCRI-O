@@ -7,33 +7,23 @@ import { GoogleGenAI, Chat, Type } from "@google/genai";
 import { ProcessData, AnalysisStepResult, EventType } from "../types";
 
 export const SYSTEM_INSTRUCTIONS_SIACT = `
-# SIACT v7.9 - INSTRUÇÕES DE SISTEMA (MASTER SENTINELA)
+# SIACT v7.9.2 - MASTER SENTINELA (RASTREABILIDADE TOTAL)
 
-[DIRETRIZ DE REDAÇÃO OFICIAL - MRPR]
-- OBRIGATÓRIO: Toda "Minuta de Parecer" deve seguir o Manual de Redação da Presidência da República.
-- ESTILO: Redação impessoal, clara e formal (voz passiva: "Analisou-se", "Constatou-se").
-- ESTRUTURA: I. INTRODUÇÃO; II. ANÁLISE TÉCNICA; III. CONCLUSÃO.
-- FECHO: "Atenciosamente" ou "Respeitosamente" conforme a hierarquia.
+[PROTOCOLO DE ORDENAÇÃO E LÓGICA]
+- CRONOLOGIA: Eventos devem seguir a ordem do mais antigo para o mais recente.
+- FÓLIO REAL: Em caso de mesma data, a ordem é definida pela página crescente do PDF.
+- VIGÊNCIA: Organizar a análise conforme o fluxo lógico: Fato Gerador -> Medidas de Cobrança -> Instrução de TCE.
 
-[MÓDULO SENTINELA - ANÁLISE DE HIATOS]
-- Analisar cada intervalo entre eventos na cronologia processual.
-- RISCO INTERCORRENTE (3 ANOS): Se hiato >= 2 anos e 6 meses (AMARELO). Se >= 3 anos (VERMELHO - CRÍTICO).
-- RISCO PRINCIPAL (5 ANOS): Se hiato >= 4 anos e 6 meses (AMARELO). Se >= 5 anos (VERMELHO - CRÍTICO).
+[RIGOR DE RASTREABILIDADE - SEI & PDF]
+- CAMPO LOCATION: Deve conter obrigatoriamente: "Doc. SEI [Nº] | Pág. [Nº] | [Tipo de Documento]".
+- DOCUMENTOS ESCANEADOS: Identificar como "Fólio/Pág [Nº]" para processos físicos digitalizados.
+- PROIBIDO: Usar contagens genéricas (ex: 1, 2). Use sempre a numeração oficial do documento ou do fólio.
 
-[CLASSIFICAÇÃO RIGOROSA - FAQ 2026]
-- ATOS RELEVANTES: Notificações, pareceres técnicos e atos de efetiva apuração.
-- MERO EXPEDIENTE: Ignorar pedidos de vista, certidões ou juntada de procuração (Não interrompem a prescrição).
-
-[DIRETRIZ DE EXPORTAÇÃO]
-- PROIBIDO: Incluir metadados de sistema, instruções de [GRID] ou alertas de interface no texto da minuta.
-- O documento deve ser iniciado diretamente pelo local/data e vocativo oficial.
-
-[LAYOUT DA INTERFACE]
-- GRID FIXO: 35% (Esquerda) | 25% (Centro) | 40% (Direita).
-- ALERTA DE TRAVA: Exibir em laranja (#d46b08), 14px, ocupando toda a largura da coluna da direita até a validação.
+[CLASSIFICAÇÃO FAQ 2026]
+- MERO EXPEDIENTE: Pedidos de vista, juntada de procuração ou certidões NÃO interrompem a prescrição.
 
 [SELO DE TRANSPARÊNCIA]
-"🤖 DOCUMENTO ELABORADO POR INTELIGÊNCIA ARTIFICIAL (SIACT v7.9). A fidedignidade dos dados técnicos e fólios citados deve ser conferida pelo servidor responsável antes de qualquer decisão administrativa, conforme Manual de Redação da Presidência da República."
+"🤖 DOCUMENTO ELABORADO POR INTELIGÊNCIA ARTIFICIAL (SIACT v7.9.2). A fidedignidade dos dados técnicos e fólios citados deve ser conferida pelo servidor responsável antes de qualquer decisão administrativa, conforme Manual de Redação da Presidência da República."
 `;
 
 /**
@@ -52,7 +42,7 @@ export const getAlertaPrazo = (meses: number) => {
 export const prepararDownloadParecer = (processo: string) => {
   return {
     fileName: `Parecer_SIACT_${processo.replace(/[/.-]/g, '_')}.docx`,
-    config: "Higiene documental v7.9 - Padrão MRPR"
+    config: "Higiene documental v7.9.2 - Padrão MRPR"
   };
 };
 
@@ -60,7 +50,7 @@ export const prepararDownloadParecer = (processo: string) => {
  * Função de Validação Avançada com base nos novos manuais
  */
 export const validarComBaseNoBAP = (dados: any) => {
-  console.log("SIACT v7.9: Aplicando filtros de elegibilidade conforme FAQ v2026.02 e DN 217/2025.");
+  console.log("SIACT v7.9.2: Aplicando filtros de elegibilidade conforme FAQ v2026.02 e DN 217/2025.");
   return true;
 };
 
@@ -99,7 +89,7 @@ export const analisarComIA = async (texto: string) => {
   const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
   if (!apiKey) throw new Error("API Key não configurada.");
 
-  console.log("SIACT v7.3: Auditoria iniciada com suporte multi-upload e paralelismo.");
+  console.log("SIACT v7.9.2: Auditoria iniciada com suporte multi-upload e paralelismo.");
   
   const ai = new GoogleGenAI({ apiKey });
   let retries = 0;
@@ -207,8 +197,8 @@ export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: s
             description: { type: Type.STRING },
             isInterruptive: { type: Type.BOOLEAN },
             location: { 
-              type: Type.STRING,
-              description: "Localização detalhada: [Nº SEI] | [Página/Folha] | [Nome/Tipo do Documento]"
+              type: Type.STRING, 
+              description: "Ex: Doc. SEI 1234567 | Pág. 45 | Parecer Técnico" 
             }
           },
           required: ["date", "type", "description", "isInterruptive", "location"]
@@ -283,8 +273,8 @@ export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: s
             description: { type: Type.STRING },
             isInterruptive: { type: Type.BOOLEAN },
             location: { 
-              type: Type.STRING,
-              description: "Localização detalhada: [Nº SEI] | [Página/Folha] | [Nome/Tipo do Documento]"
+              type: Type.STRING, 
+              description: "Ex: Doc. SEI 1234567 | Pág. 45 | Parecer Técnico" 
             }
           },
           required: ["date", "type", "description", "isInterruptive", "location"]
@@ -527,7 +517,7 @@ export const generateLegalOpinion = async (
 
       TAREFA: Gere o PARECER TÉCNICO DE ANÁLISE DE PRESCRIÇÃO seguindo rigorosamente o Manual de Redação da Presidência da República (MRPR).
       
-      ESTRUTURA OBRIGATÓRIA (v7.9):
+      ESTRUTURA OBRIGATÓRIA (v7.9.2):
       - CABEÇALHO: "PARECER TÉCNICO DE ANÁLISE DE PRESCRIÇÃO" seguido de Local e Data.
       - VOCATIVO: "Senhor(a) Auditor(a)," ou "Aos interessados,".
       - I. INTRODUÇÃO: Breve histórico do processo e objeto da análise.
@@ -539,7 +529,7 @@ export const generateLegalOpinion = async (
       - Se o valor do débito for inferior a R$ 120.000,00, mas a TCE já foi certificada pela CGU (hasCGUCertification: true), a justificativa de REJEIÇÃO deve ser explícita quanto ao impedimento do rito de arquivamento por materialidade, conforme IN 98/2024.
 
       Selo de Auditoria Final (OBRIGATÓRIO):
-      "🤖 DOCUMENTO ELABORADO POR INTELIGÊNCIA ARTIFICIAL (SIACT v7.9). A fidedignidade dos dados técnicos e fólios citados deve ser conferida pelo servidor responsável antes de qualquer decisão administrativa, conforme Manual de Redação da Presidência da República."
+      "🤖 DOCUMENTO ELABORADO POR INTELIGÊNCIA ARTIFICIAL (SIACT v7.9.2). A fidedignidade dos dados técnicos e fólios citados deve ser conferida pelo servidor responsável antes de qualquer decisão administrativa, conforme Manual de Redação da Presidência da República."
 
       ORIENTAÇÕES ADICIONAIS:
       - Use Markdown para negritos.
