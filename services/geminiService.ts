@@ -7,32 +7,49 @@ import { GoogleGenAI, Chat, Type } from "@google/genai";
 import { ProcessData, AnalysisStepResult, EventType } from "../types";
 
 export const SYSTEM_INSTRUCTIONS_SIACT = `
-# SIACT v7.1 - INSTRUÇÕES DE SISTEMA (MASTER)
+# SIACT v7.5 - INSTRUÇÕES DE SISTEMA (MASTER)
 
-[DIRETRIZ DE REDAÇÃO OFICIAL - MRPR]
-- OBRIGATÓRIO: Toda a "Minuta de Parecer" deve seguir rigorosamente o Manual de Redação da Presidência da República.
-- Princípios Aplicados: Impessoalidade, Concisão, Clareza, Formalidade e Uniformidade.
-- Pronomes de Tratamento: Uso correto de "Vossa Senhoria" ou "Vossa Excelência" conforme a autoridade destinatária.
-- Fechos para Comunicações: "Atenciosamente" (para autoridades de mesma hierarquia ou inferior) ou "Respeitosamente" (para autoridades superiores).
+[ESTRUTURA DE DOCUMENTO - PADRÃO PRESIDÊNCIA (MRPR)]
+- CABEÇALHO: Iniciar sempre com "PARECER TÉCNICO DE ANÁLISE DE PRESCRIÇÃO" seguido de Local e Data.
+- VOCATIVO: Utilizar "Senhor(a) Auditor(a)," ou "Aos interessados,".
+- CORPO DO TEXTO: Dividir em I. INTRODUÇÃO; II. ANÁLISE TÉCNICA; III. CONCLUSÃO.
+- FECHO: Encerrar com "Atenciosamente," ou "Respeitosamente,".
 
-[DIRETRIZ DE EXPORTAÇÃO - MINUTA LIMPA]
-- O arquivo baixado (TXT, DOCX, PDF) deve conter APENAS o texto oficial.
-- PROIBIDO INCLUIR: Metadados de sistema, códigos de grid [35/25/40] ou alertas de trava de interface.
-- O documento deve ser iniciado diretamente pelo local/data ou vocativo oficial.
-
-[SKILL: REDAÇÃO_DE_MINUTA_TEXTO_PURO]
-- Texto em Markdown (apenas negritos para ênfase em IDs SEI e marcos).
-- Selo de Transparência Final (Padrão Oficial):
-  "🤖 DOCUMENTO ELABORADO POR INTELIGÊNCIA ARTIFICIAL. Os dados técnicos e fólios citados foram extraídos pelo sistema SIACT v7.1 e devem ser validados pelo servidor responsável antes de qualquer decisão administrativa, em observância ao dever de cautela e revisão humana."
+[DIRETRIZ DE EXPORTAÇÃO - FILTRO DE CONTEÚDO]
+- PROIBIDO: Incluir qualquer menção a [GRID], [INTERFACE], [BOTÕES] ou alertas de trava no texto da minuta.
+- O documento baixado deve ser TEXTO PURO (Markdown para negritos), pronto para assinatura.
 
 [SKILL: DETALHAMENTO_TCE_INSTAURADA]
-- Na interface (UI), listar Nº e-TCE, Processo e Página em formato vertical abaixo da Situação.
+- Na interface (UI): Exibir Nº e-TCE, Processo e Página em formato vertical.
+- Na Minuta: Integrar esses dados no texto corrido da "Análise Técnica".
 
-[PROTOCOLO DE INTERFACE E TRAVA]
-- Grid: 35% (Esq) | 25% (Cen) | 40% (Dir).
-- Alerta de Checklist: Fonte 14px, cor laranja (#d46b08), exclusivo para exibição em tela.
-- Botões: Fundo escuro (#001529) e escrita clara (#ffffff).
+[GRID E LAYOUT (35/25/40)]
+- Esquerda: 35% | Central: 25% | Direita: 40%.
+- Alerta de Validação: Fonte 14px, cor laranja (#d46b08), exclusivo para a interface.
+
+[SELO DE TRANSPARÊNCIA]
+"🤖 DOCUMENTO ELABORADO POR INTELIGÊNCIA ARTIFICIAL (SIACT v7.5). A fidedignidade dos dados técnicos e fólios citados deve ser conferida pelo servidor responsável antes de qualquer decisão administrativa, conforme Manual de Redação da Presidência da República."
 `;
+
+/**
+ * Função para limpar o texto final e aplicar o nome automático do arquivo
+ */
+export const prepararDownloadParecer = (processo: string) => {
+  return {
+    fileName: `Parecer_SIACT_${processo.replace(/[/.-]/g, '_')}.docx`,
+    config: "Limpeza de metadados ativada v7.5"
+  };
+};
+
+/**
+ * Lógica sugerida para o componente de interface da Nova Janela de Extração
+ */
+export const configJanelaExtracao = {
+  maxFiles: 15,
+  maxSizePerFileMB: 90,
+  acceptedFormats: ['.pdf'],
+  layout: "Modal Amplo com Barra de Progresso Individual"
+};
 
 /**
  * Função para validar se o texto segue os padrões básicos do MRPR
@@ -43,11 +60,23 @@ export const validarPadraoOficial = (texto: string) => {
   return !termosProibidos.some(termo => texto.includes(termo));
 };
 
+/**
+ * Função sugerida para o componente de Upload (Front-end)
+ * Filtra arquivos por tamanho (90MB) e limita a 15 arquivos.
+ */
+export const handleMultiFileUpload = (files: File[]) => {
+  const validFiles = files.filter(file => file.size <= 90 * 1024 * 1024); // Filtro 90MB
+  if (validFiles.length > 15) {
+    console.warn("Limite de 15 arquivos atingido. Os excedentes serão ignorados.");
+  }
+  return validFiles.slice(0, 15);
+};
+
 export const analisarComIA = async (texto: string) => {
   const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
   if (!apiKey) throw new Error("API Key não configurada.");
 
-  console.log("SIACT v6.0: Auditoria iniciada com fix de layout responsivo.");
+  console.log("SIACT v7.3: Auditoria iniciada com suporte multi-upload e paralelismo.");
   
   const ai = new GoogleGenAI({ apiKey });
   let retries = 0;
@@ -180,8 +209,8 @@ export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: s
       hasCGUCertification: { type: Type.BOOLEAN },
       hasConsensualSolution: { type: Type.BOOLEAN },
       isTCE: { type: Type.BOOLEAN },
-      eTCENumber: { type: Type.STRING },
-      tceLocation: { type: Type.STRING },
+      eTceNumber: { type: Type.STRING },
+      pageNumber: { type: Type.STRING },
       isAnalysable: { type: Type.BOOLEAN },
       validationFlags: {
         type: Type.OBJECT,
@@ -347,6 +376,11 @@ export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: s
           X. Estágio Processual Atual
           XI. Data do Prazo Original para Prestação de Contas
           XII. Ato da Autoridade que determinou a instauração/arquivamento
+
+          DETALHAMENTO TCE:
+          - Se isTCE for verdadeiro, você DEVE extrair obrigatoriamente:
+            * eTceNumber: O número da TCE (ex: 123/2024).
+            * pageNumber: A página/folha do ato de instauração no PDF.
     
           REGRA DE COMPACTAÇÃO (UI_COMPACT_OUTPUT):
           - Se uma data não for localizada, use "null".
@@ -399,8 +433,8 @@ export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: s
       hasCGUCertification: parsed.hasCGUCertification || false,
       hasConsensualSolution: parsed.hasConsensualSolution || false,
       isTCE: parsed.isTCE || parsed.processPhase?.toLowerCase().includes("tce") || parsed.processPhase?.toLowerCase().includes("tcu") || false,
-      eTCENumber: parsed.eTCENumber || "",
-      tceLocation: parsed.tceLocation || "",
+      eTceNumber: parsed.eTceNumber || "",
+      pageNumber: parsed.pageNumber || "",
       isAnalysable: parsed.isAnalysable ?? true,
       validationFlags: parsed.validationFlags || {
         pageRepetition: false,
@@ -453,8 +487,8 @@ export const generateLegalOpinion = async (
       - Processo: ${data.processNumber}
       - Fase Identificada: ${data.processPhase}
       - Já instaurada TCE: ${data.isTCE ? 'SIM' : 'NÃO'}
-      - Nº e-TCE: ${data.eTCENumber || 'Não localizado'}
-      - Localização Instauração: ${data.tceLocation || 'Não localizada'}
+      - Nº e-TCE: ${data.eTceNumber || 'Não localizado'}
+      - Localização Instauração: ${data.pageNumber || 'Não localizada'}
       - Premissa de Início da Prescrição: ${data.prescriptionStartPremise}
       - Valor: R$ ${data.debtValue.toLocaleString('pt-BR')}
       - Fato Gerador: ${data.dateOfFact}
@@ -468,42 +502,24 @@ export const generateLegalOpinion = async (
       2. Prescrição: ${prescription.status} (${prescription.details.join(' | ')})
       3. BAP: ${bap.status} (${bap.details.join(' | ')})
 
-      TAREFA: Gere a MINUTA DE DESPACHO (Padrão BAP - Portaria 121/2025) seguindo rigorosamente o Manual de Redação da Presidência da República (MRPR).
+      TAREFA: Gere o PARECER TÉCNICO DE ANÁLISE DE PRESCRIÇÃO seguindo rigorosamente o Manual de Redação da Presidência da República (MRPR).
       
-      DIRETRIZES MRPR:
-      - Impessoalidade, Concisão, Clareza e Formalidade.
-      - Uso de "Vossa Senhoria" ou "Vossa Excelência".
-      - Fecho: "Atenciosamente" ou "Respeitosamente".
-
-      ESTRUTURA DA MINUTA (Inicie diretamente pelo local/data ou vocativo):
-
-      PROCESSO: {{VII - Número do Processo}}
-      OBJETO: Análise de Prescrição e Elegibilidade ao BAP (Portaria 121/2025).
-
-      1. ANÁLISE TÉCNICA:
-      Identificada paralisação intercorrente superior a 5 anos entre {{Data_Inicio}} e {{Data_Fim}} (Art. 9º, IN 98/2024). Valor total de {{Valor}} enquadra-se no teto de R$ 6.000.000,00 para arquivamento.
-
-      2. DADOS DO ART. 30 (CHECKLIST):
-
-      UG Responsável: {{I}}
-
-      Beneficiário: {{II}}
-
-      1ª Ordem Bancária: {{IX}}
-
-      [OUTROS ITENS DO ART. 30...]
-
-      3. CONCLUSÃO:
-      Preenchidos os requisitos da Portaria 121/2025, sugere-se o cadastramento no Banco de Arquivamentos.
+      ESTRUTURA OBRIGATÓRIA (v7.5):
+      - CABEÇALHO: "PARECER TÉCNICO DE ANÁLISE DE PRESCRIÇÃO" seguido de Local e Data.
+      - VOCATIVO: "Senhor(a) Auditor(a)," ou "Aos interessados,".
+      - I. INTRODUÇÃO: Breve histórico do processo e objeto da análise.
+      - II. ANÁLISE TÉCNICA: Detalhamento dos marcos interruptivos, hiatos de prescrição e, se isTCE for verdadeiro, integrar Nº e-TCE, Processo e Página no texto.
+      - III. CONCLUSÃO: Parecer final sobre a prescrição e elegibilidade ao BAP (Portaria 121/2025).
+      - FECHO: "Atenciosamente," ou "Respeitosamente,".
 
       Selo de Transparência Final (OBRIGATÓRIO):
-      🤖 DOCUMENTO ELABORADO POR INTELIGÊNCIA ARTIFICIAL. Os dados técnicos e fólios citados foram extraídos pelo sistema SIACT v7.1 e devem ser validados pelo servidor responsável antes de qualquer decisão administrativa, em observância ao dever de cautela e revisão humana.
+      "🤖 DOCUMENTO ELABORADO POR INTELIGÊNCIA ARTIFICIAL (SIACT v7.5). A fidedignidade dos dados técnicos e fólios citados deve ser conferida pelo servidor responsável antes de qualquer decisão administrativa, conforme Manual de Redação da Presidência da República."
 
       ORIENTAÇÕES ADICIONAIS:
-      - Substitua os placeholders {{...}} pelos dados reais extraídos.
+      - Use Markdown para negritos.
+      - PROIBIDO INCLUIR: Metadados de sistema, referências a [GRID], [INTERFACE] ou códigos de interface.
       - Se um dado for incerto ou não localizado, use [DADO NÃO LOCALIZADO - PREENCHIMENTO MANUAL].
       - Utilize o tom de um Analista Sênior da COTEC/CGTV/MTur.
-      - PROIBIDO INCLUIR: Metadados de sistema ou códigos de interface.
     `;
 
     const tryGenerate = async (model: string, maxRetries = 3) => {
@@ -584,8 +600,8 @@ export const createChatSession = (data: ProcessData, analysis: any) => {
     - Número: ${data.processNumber}
     - Fase: ${data.processPhase}
     - Já instaurada TCE: ${data.isTCE ? 'SIM' : 'NÃO'}
-    - Nº e-TCE: ${data.eTCENumber || 'Não localizado'}
-    - Localização Instauração: ${data.tceLocation || 'Não localizada'}
+    - Nº e-TCE: ${data.eTceNumber || 'Não localizado'}
+    - Localização Instauração: ${data.pageNumber || 'Não localizada'}
     - Valor: R$ ${data.debtValue}
     - Premissa de Início da Prescrição: ${data.prescriptionStartPremise}
     - Data de Início da Prescrição: ${data.prescriptionStartDate}

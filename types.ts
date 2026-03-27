@@ -44,6 +44,8 @@ export interface BAPData {
 
 export interface ProcessData {
   processNumber: string;
+  eTceNumber?: string; // Número da TCE (e-TCE)
+  pageNumber?: string; // Página/Folha do ato de instauração
   debtValue: number; // Valor atualizado
   dateOfFact: string; // Data do fato gerador
   events: ProcessEvent[];
@@ -51,8 +53,6 @@ export interface ProcessData {
   // Novos campos de triagem
   processPhase?: string; // ex: 'Prestação de Contas', 'TCE - Fase Interna'
   isTCE?: boolean; // Se já foi instaurada TCE
-  eTCENumber?: string; // Número da TCE (e-TCE)
-  tceLocation?: string; // Localização (Página/Folha) do ato de instauração
   isAnalysable?: boolean; // Se o PDF tem dados suficientes
   prescriptionStartPremise?: string; // Premissa considerada para início da contagem da prescrição
   prescriptionStartDate?: string; // Data efetiva do início da contagem (YYYY-MM-DD)

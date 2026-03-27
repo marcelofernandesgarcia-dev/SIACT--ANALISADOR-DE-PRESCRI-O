@@ -7,7 +7,7 @@ import html2canvas from 'html2canvas';
 import { ProcessData, ProcessEvent, EventType, FinalAnalysis, PDFMetadata } from './types';
 import { EVENT_LABELS } from './constants';
 import { runFullAnalysis } from './utils/analisadorPrescricao';
-import { analyzeEventNature, generateLegalOpinion, parseProcessFromPDFText } from './services/geminiService';
+import { analyzeEventNature, generateLegalOpinion, parseProcessFromPDFText, handleMultiFileUpload, prepararDownloadParecer } from './services/geminiService';
 import { downloadFile, generateTXT, generateHTMLDoc } from './utils/exportHelpers';
 import { processPdfWithCache } from './utils/pdfHelpers';
 import Timeline from './components/Timeline';
@@ -41,8 +41,8 @@ const INITIAL_DATA: ProcessData = {
   events: [],
   processPhase: '',
   isTCE: false,
-  eTCENumber: '',
-  tceLocation: '',
+  eTceNumber: '',
+  pageNumber: '',
   isAnalysable: true,
   prescriptionStartPremise: '',
   prescriptionStartDate: '',
@@ -203,8 +203,14 @@ function App() {
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
+    const rawFiles = e.target.files;
+    if (!rawFiles || rawFiles.length === 0) return;
+
+    const files = handleMultiFileUpload(Array.from(rawFiles));
+    if (files.length === 0) {
+      setNotification({ message: "Nenhum arquivo válido selecionado (Limite 90MB).", type: 'warning' });
+      return;
+    }
 
     if (!process.env.API_KEY && !process.env.GEMINI_API_KEY) {
       setNotification({ message: "Erro de Configuração: API Key não detectada.", type: 'error' });
@@ -439,7 +445,8 @@ function App() {
         y += 6; // Spacing
       }
 
-      pdf.save(`SIACT_Minuta_${data.processNumber || 'Processo'}.pdf`);
+      const { fileName } = prepararDownloadParecer(data.processNumber || 'Parecer');
+      pdf.save(fileName.replace('.docx', '.pdf'));
       setNotification({ message: "PDF da Minuta gerado com sucesso!", type: 'success' });
     } catch (error) {
       console.error("Erro ao gerar PDF da Minuta:", error);
@@ -451,12 +458,13 @@ function App() {
 
   const handleExport = (format: 'txt' | 'docx') => {
     if (!analysis) return;
-    const filename = `SIACT_${data.processNumber || 'Parecer'}`;
+    const { fileName } = prepararDownloadParecer(data.processNumber || 'Parecer');
+    const baseFilename = fileName.replace('.docx', '');
     
     if (format === 'txt') {
-      downloadFile(generateTXT(data, analysis), `${filename}.txt`, 'text/plain');
+      downloadFile(generateTXT(data, analysis), `${baseFilename}.txt`, 'text/plain');
     } else if (format === 'docx') {
-      downloadFile(generateHTMLDoc(data, analysis), `${filename}.doc`, 'application/msword');
+      downloadFile(generateHTMLDoc(data, analysis), `${baseFilename}.doc`, 'application/msword');
     }
   };
 
@@ -479,7 +487,7 @@ function App() {
             <ShieldCheck className="w-8 h-8 text-blue-400" />
             <div>
               <h1 className="text-xl font-bold tracking-tight">SIACT <span className="font-light text-slate-400">| Analisador de Prescrição</span></h1>
-              <p className="text-[10px] text-slate-500">v7.1 - Performance Master</p>
+              <p className="text-[10px] text-slate-500">v7.5 - Performance Master</p>
               <div className="flex flex-col gap-y-0.5 mt-1">
                 <p className="text-[9px] text-slate-400 flex items-center gap-1"><span className="w-1 h-1 bg-blue-500 rounded-full"></span> <strong className="text-slate-300">Lei nº 9.873/1999:</strong> Prazos para o exercício de ação punitiva.</p>
                 <p className="text-[9px] text-slate-400 flex items-center gap-1"><span className="w-1 h-1 bg-blue-500 rounded-full"></span> <strong className="text-slate-300">Res. TCU nº 344/2022:</strong> Regulamentação da prescrição principal e intercorrente.</p>
@@ -630,6 +638,14 @@ function App() {
                         </div>
                       )}
                       <p className="text-lg break-words"><strong>Situação:</strong> <span className="font-semibold text-slate-900">{data.isTCE ? "TCE Já Instaurada" : "Fase Pré-TCE"}</span></p>
+                      
+                      {data.isTCE && (
+                        <div className="mt-2 pl-4 border-l-2 border-blue-200 flex flex-col gap-1">
+                          <p className="text-sm text-slate-600 font-medium">Nº e-TCE: <span className="text-slate-900">{data.eTceNumber || 'Não localizado'}</span></p>
+                          <p className="text-sm text-slate-600 font-medium">Processo: <span className="text-slate-900">{data.processNumber || 'Não localizado'}</span></p>
+                          <p className="text-sm text-slate-600 font-medium">Página: <span className="text-slate-900">{data.pageNumber || 'Não localizado'}</span></p>
+                        </div>
+                      )}
                       {!data.isAnalysable && <p className="text-red-600 font-bold mt-2 text-lg break-words">Atenção: Documentos parecem inaptos para análise completa.</p>}
                       {data.humanSuggestions && data.humanSuggestions.length > 0 && (
                         <div className="mt-4 pt-4 border-t border-slate-200">
