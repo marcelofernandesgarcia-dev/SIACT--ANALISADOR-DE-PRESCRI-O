@@ -9,7 +9,7 @@ import { EVENT_LABELS } from './constants';
 import { runFullAnalysis, sortEventsChronologically } from './utils/analisadorPrescricao';
 import { analyzeEventNature, generateLegalOpinion, parseProcessFromPDFText, handleMultiFileUpload, prepararDownloadParecer } from './services/geminiService';
 import { downloadFile, generateTXT, generateHTMLDoc } from './utils/exportHelpers';
-import { processPdfWithCache } from './utils/pdfHelpers';
+import { processPdfWithCache, terminateSharedWorker } from './utils/pdfHelpers';
 import Timeline from './components/Timeline';
 import AnalysisResultCard from './components/AnalysisResultCard';
 import BAPPanel from './components/BAPPanel';
@@ -143,7 +143,8 @@ function App() {
         isInterruptive: newEvent.isInterruptive ?? true,
         location: newEvent.location,
         seiNumber: newEvent.seiNumber,
-        pageNumber: newEvent.pageNumber
+        pageNumber: newEvent.pageNumber,
+        processNumber: data.processNumber
       };
 
       setData(prev => ({
@@ -284,7 +285,9 @@ function App() {
         { page: 89 }
       ]);
       
-      const parsedData = await parseProcessFromPDFText(combinedText, adminMetadata);
+      const parsedData = await parseProcessFromPDFText(combinedText, adminMetadata, (msg) => {
+        setNotification({ message: msg, type: 'info' });
+      });
       
       setData(prev => ({
         ...prev,
@@ -299,6 +302,7 @@ function App() {
     } finally {
       setLoadingAI(false);
       if (e.target) e.target.value = '';
+      await terminateSharedWorker();
     }
   };
 
@@ -507,7 +511,7 @@ function App() {
             <ShieldCheck className="w-8 h-8 text-blue-400" />
             <div>
               <h1 className="text-xl font-bold tracking-tight">SIACT <span className="font-light text-slate-400">| Analisador de Prescrição</span></h1>
-              <p className="text-[10px] text-slate-500">v7.9.2 - Performance Master</p>
+              <p className="text-[10px] text-slate-500">v7.9.4 - HIGH SPEED</p>
               <div className="flex flex-col gap-y-0.5 mt-1">
                 <p className="text-[9px] text-slate-400 flex items-center gap-1"><span className="w-1 h-1 bg-blue-500 rounded-full"></span> <strong className="text-slate-300">Lei nº 9.873/1999:</strong> Prazos para o exercício de ação punitiva.</p>
                 <p className="text-[9px] text-slate-400 flex items-center gap-1"><span className="w-1 h-1 bg-blue-500 rounded-full"></span> <strong className="text-slate-300">Res. TCU nº 344/2022:</strong> Regulamentação da prescrição principal e intercorrente.</p>
@@ -952,6 +956,7 @@ function App() {
                       events={data.events} 
                       factDate={data.dateOfFact || (data.events.length > 0 ? data.events[0].date : '')} 
                       prescriptionStartDate={data.prescriptionStartDate}
+                      processNumber={data.processNumber}
                     />
                   </div>
                 ) : (
@@ -1156,9 +1161,19 @@ function App() {
             <h3 className="text-xl font-bold text-slate-800 mb-2">
               {loadingMessage}
             </h3>
-            <p className="text-sm text-slate-500 leading-relaxed">
-              A IA está redigindo a fundamentação jurídica baseada nas normas do TCU.
+            <p className="text-sm text-slate-500 leading-relaxed mb-6">
+              {notification?.message || "A IA está processando os dados do processo..."}
             </p>
+            <button
+              onClick={() => {
+                cancelRef.current = true;
+                setLoadingAI(false);
+                setNotification({ message: "Operação cancelada pelo usuário.", type: 'warning' });
+              }}
+              className="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-xs font-bold transition flex items-center justify-center gap-2"
+            >
+              <X className="w-3 h-3" /> CANCELAR OPERAÇÃO
+            </button>
           </div>
         </div>
       )}

@@ -8,23 +8,24 @@ import { ProcessData, AnalysisStepResult, EventType, ProcessEvent, PDFMetadata }
 import { sortEventsChronologically } from "../utils/analisadorPrescricao";
 
 export const SYSTEM_INSTRUCTIONS_SIACT = `
-# SIACT v7.9.2 - MASTER SENTINELA (RASTREABILIDADE SEI)
+# SIACT v7.9.4 - HIGH SPEED (RIGOR TOTAL)
 
-[RASTREABILIDADE EXIGIDA]
-- LOCALIZAÇÃO: O campo 'location' DEVE conter obrigatoriamente: "Doc. SEI [Nº] | Pág. [Nº] | [Tipo de Documento]".
-- SEI: Extraia o número SEI para o campo 'seiNumber'.
-- PÁGINA: Extraia o número da página para o campo 'pageNumber'.
-- FÓLIO REAL: Use sempre a numeração de página real encontrada no arquivo PDF, nunca contagens internas (1, 2).
-- DOCUMENTOS ESCANEADOS: Identificar como "Fólio/Pág [Nº]" para processos físicos.
+[DIRETRIZ DE VELOCIDADE E MEMÓRIA]
+- Foque exclusivamente em extrair dados estruturados. 
+- Ignore textos repetitivos ou logomarcas que aumentam o consumo de tokens.
 
-[ORDENAÇÃO LÓGICA]
-- Apresentar eventos em ordem cronológica estrita (Formato YYYY-MM-DD). 
-- Em caso de mesma data, ordenar por número crescente de página (Fólio).
-- Se houver número SEI, ele deve ser extraído separadamente.
+[ALGORITMO DE ORDENAÇÃO MULTI-NÍVEL]
+- 1º: Número do Processo (Ordem Crescente).
+- 2º: Ano do Volume (Ordem Cronológica).
+- 3º: Número da Página/Fólio Real do PDF (Ordem Crescente).
+- CRITICAL: O campo 'location' DEVE seguir: "Doc. SEI [Nº] | Pág. [Nº] | [Tipo]".
 
-[RIGOR FAQ 2026]
-- MERO EXPEDIENTE: Pedidos de vista, certidões ou procurações NÃO interrompem a prescrição.
-- REDAÇÃO: Seguir o Manual da Presidência (MRPR). Proibido incluir tags de [GRID] no texto final.
+[SENTINELA DE PRAZOS]
+- Aplicar alerta VERMELHO para hiatos > 3 anos (intercorrente) e 5 anos (principal).
+- MERO EXPEDIENTE: Vistas e certidões NÃO interrompem a prescrição (FAQ TCU 2026).
+
+[SELO DE TRANSPARÊNCIA]
+"🤖 DOCUMENTO ELABORADO POR IA (SIACT v7.9.4). Dados e fólios extraídos conforme ordem lógica e cronológica dos autos."
 `;
 
 /**
@@ -43,7 +44,7 @@ export const getAlertaPrazo = (meses: number) => {
 export const prepararDownloadParecer = (processo: string) => {
   return {
     fileName: `Parecer_SIACT_${processo.replace(/[/.-]/g, '_')}.docx`,
-    config: "Higiene documental v7.9.2 - Padrão MRPR"
+    config: "Higiene documental v7.9.4 - Padrão MRPR"
   };
 };
 
@@ -51,7 +52,7 @@ export const prepararDownloadParecer = (processo: string) => {
  * Função de Validação Avançada com base nos novos manuais
  */
 export const validarComBaseNoBAP = (dados: any) => {
-  console.log("SIACT v7.9.2: Aplicando filtros de elegibilidade conforme FAQ v2026.02 e DN 217/2025.");
+  console.log("SIACT v7.9.4: Aplicando filtros de elegibilidade conforme FAQ v2026.02 e DN 217/2025.");
   return true;
 };
 
@@ -90,7 +91,7 @@ export const analisarComIA = async (texto: string) => {
   const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
   if (!apiKey) throw new Error("API Key não configurada.");
 
-  console.log("SIACT v7.9.2: Auditoria iniciada com suporte multi-upload e paralelismo.");
+  console.log("SIACT v7.9.4: Auditoria iniciada com suporte multi-upload e paralelismo.");
   
   const ai = new GoogleGenAI({ apiKey });
   let retries = 0;
@@ -171,7 +172,12 @@ export const analyzeEventNature = async (description: string): Promise<{ type: s
   return { type: 'ERROR', justification: 'Rate limit exceeded.' };
 };
 
-export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: string): Promise<Partial<ProcessData>> => {
+export const parseProcessFromPDFText = async (
+  pdfText: string, 
+  adminMetadata?: string,
+  onProgress?: (message: string) => void
+): Promise<Partial<ProcessData>> => {
+  if (onProgress) onProgress("Iniciando análise inteligente do conteúdo...");
   console.log(`[Gemini] Iniciando análise de texto (${pdfText.length} caracteres)`);
   const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
   if (!apiKey) {
@@ -306,7 +312,7 @@ export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: s
 
   try {
     let allEvents: any[] = [];
-    const CHUNK_SIZE = 250000; // Aumentado drasticamente para reduzir o número de requisições (aprox. 60k tokens)
+    const CHUNK_SIZE = 150000; // Reduzido de 250k para 150k para processamento mais rápido e preciso
     
     if (pdfText.length > CHUNK_SIZE) {
       console.log(`[Gemini] Processo volumoso detectado (${pdfText.length} caracteres). Fragmentando em lotes de ${CHUNK_SIZE} para análise.`);
@@ -322,7 +328,9 @@ export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: s
         const maxRetries = 5; // Aumentado para 5 tentativas
 
         while (!success && retries <= maxRetries) {
-          console.log(`[Gemini] Analisando Lote ${i + 1}/${chunks.length} (Tentativa ${retries + 1})...`);
+          const progressMsg = `Analisando Lote ${i + 1}/${chunks.length} (Tentativa ${retries + 1})...`;
+          if (onProgress) onProgress(progressMsg);
+          console.log(`[Gemini] ${progressMsg}`);
           try {
             const response = await ai.models.generateContent({
               model: 'gemini-3-flash-preview',
@@ -350,17 +358,21 @@ export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: s
             }
             success = true;
             
-            // Pausa maior entre lotes (12 segundos = 5 RPM)
-            if (chunks.length > 1) {
-              await new Promise(resolve => setTimeout(resolve, 12000));
+            // Pausa reduzida entre lotes (3 segundos = aprox. 20 RPM)
+            if (chunks.length > 1 && i < chunks.length - 1) {
+              const waitMsg = `Aguardando intervalo entre lotes... (${i + 1}/${chunks.length})`;
+              if (onProgress) onProgress(waitMsg);
+              await new Promise(resolve => setTimeout(resolve, 3000));
             }
           } catch (e: any) {
             console.warn(`[Gemini] Falha no Lote ${i + 1} (Tentativa ${retries + 1}):`, e);
             if (e.message?.includes("429")) {
               retries++;
               if (retries <= maxRetries) {
-                const waitTime = 20000 * retries; // Backoff exponencial simples: 20s, 40s, 60s...
-                console.log(`[Gemini] Limite atingido. Aguardando ${waitTime/1000} segundos para nova tentativa...`);
+                const waitTime = 15000 * retries; // Backoff: 15s, 30s, 45s...
+                const retryMsg = `Limite de requisições atingido. Aguardando ${waitTime/1000}s para nova tentativa...`;
+                if (onProgress) onProgress(retryMsg);
+                console.log(`[Gemini] ${retryMsg}`);
                 await new Promise(resolve => setTimeout(resolve, waitTime));
               } else {
                 throw new Error("Limite de requisições da IA atingido após várias tentativas. Por favor, aguarde 2 minutos e tente novamente.");
@@ -384,7 +396,9 @@ export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: s
     const maxFinalRetries = 4; // Aumentado para 4 tentativas
 
     while (!finalParsed && finalRetries <= maxFinalRetries) {
-      console.log(`[Gemini] Iniciando Consolidação Final (Tentativa ${finalRetries + 1})...`);
+      const progressMsg = `Iniciando Consolidação Final (Tentativa ${finalRetries + 1})...`;
+      if (onProgress) onProgress(progressMsg);
+      console.log(`[Gemini] ${progressMsg}`);
       try {
         const finalResponse = await ai.models.generateContent({
           model: 'gemini-3-flash-preview',
@@ -418,7 +432,7 @@ export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: s
           REGRA DE COMPACTAÇÃO (UI_COMPACT_OUTPUT):
           - Se uma data não for localizada, use "null".
           - No checklist, use nomes curtos (ex: UG, OB).
-          - Formato de localização: [ID SEI] | [Pág].
+          - Formato de localização: Doc. SEI [Nº] | Pág. [Nº] | [Tipo de Documento].
           - Descrições curtas e objetivas.
 
           Se um item não for encontrado, marque o status como "⚠️ Manual" e a localização como "Não localizado".
@@ -429,7 +443,7 @@ export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: s
           Abaixo você receberá o texto (ou amostra) do processo para extrair os metadados globais (Número, Valor, Fase) e gerar o parecer final.
           Consolide os eventos minerados com novos eventos que encontrar no texto. Remova duplicatas e ordene cronologicamente.
           
-          IMPORTANTE: Para TODOS os eventos, o campo 'location' DEVE seguir o formato: "SEI [Nº] | Pág. [Nº] | [Tipo de Documento]".
+          IMPORTANTE: Para TODOS os eventos, o campo 'location' DEVE seguir rigorosamente o formato: "Doc. SEI [Nº] | Pág. [Nº] | [Tipo de Documento]".
           
           Texto do Processo:
           ${contextSample}`
@@ -441,8 +455,10 @@ export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: s
         if (e.message?.includes("429")) {
           finalRetries++;
           if (finalRetries <= maxFinalRetries) {
-            const waitTime = 30000 * finalRetries; // Backoff: 30s, 60s, 90s...
-            console.log(`[Gemini] Limite atingido na consolidação. Aguardando ${waitTime/1000} segundos...`);
+            const waitTime = 20000 * finalRetries; // Backoff: 20s, 40s, 60s...
+            const retryMsg = `Limite atingido na consolidação. Aguardando ${waitTime/1000}s...`;
+            if (onProgress) onProgress(retryMsg);
+            console.log(`[Gemini] ${retryMsg}`);
             await new Promise(resolve => setTimeout(resolve, waitTime));
           } else {
             throw new Error("Limite de requisições da IA atingido na fase final após várias tentativas. Por favor, aguarde 2 minutos.");
@@ -463,7 +479,8 @@ export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: s
       isInterruptive: e.isInterruptive ?? true,
       location: e.location || "",
       seiNumber: e.seiNumber || "",
-      pageNumber: typeof e.pageNumber === 'number' ? e.pageNumber : undefined
+      pageNumber: typeof e.pageNumber === 'number' ? e.pageNumber : undefined,
+      processNumber: e.processNumber || parsed.processNumber
     })) : [];
 
     const sortedEvents = sortEventsChronologically(processedEvents);
@@ -543,10 +560,10 @@ export const generateLegalOpinion = async (
 
       TAREFA: Gere o PARECER TÉCNICO DE ANÁLISE DE PRESCRIÇÃO seguindo rigorosamente o Manual de Redação da Presidência da República (MRPR).
       
-      ESTRUTURA OBRIGATÓRIA (v7.9.2):
+      ESTRUTURA OBRIGATÓRIA (v7.9.4):
       - CABEÇALHO: "PARECER TÉCNICO DE ANÁLISE DE PRESCRIÇÃO" seguido de Local e Data.
       - VOCATIVO: "Senhor(a) Auditor(a)," ou "Aos interessados,".
-      - I. INTRODUÇÃO: Breve histórico do processo e objeto da análise.
+      - I. INTRODUÇÃO: Breve histórico do processo e objeto da análise. Mencione o número do processo ${data.processNumber}.
       - II. ANÁLISE TÉCNICA: Detalhamento dos marcos interruptivos, hiatos de prescrição e, se isTCE for verdadeiro, integrar Nº e-TCE, Processo e Página no texto.
       - III. CONCLUSÃO: Parecer final sobre a prescrição e elegibilidade ao BAP (Portaria 121/2025).
       - FECHO: "Respeitosamente," ou "Atenciosamente,".
@@ -555,7 +572,7 @@ export const generateLegalOpinion = async (
       - Se o valor do débito for inferior a R$ 120.000,00, mas a TCE já foi certificada pela CGU (hasCGUCertification: true), a justificativa de REJEIÇÃO deve ser explícita quanto ao impedimento do rito de arquivamento por materialidade, conforme IN 98/2024.
 
       Selo de Auditoria Final (OBRIGATÓRIO):
-      "🤖 DOCUMENTO ELABORADO POR INTELIGÊNCIA ARTIFICIAL (SIACT v7.9.2). A fidedignidade dos dados técnicos e fólios citados deve ser conferida pelo servidor responsável antes de qualquer decisão administrativa, conforme Manual de Redação da Presidência da República."
+      "🤖 DOCUMENTO ELABORADO POR INTELIGÊNCIA ARTIFICIAL (SIACT v7.9.4). A fidedignidade dos dados técnicos, números SEI e fólios citados deve ser conferida pelo servidor responsável conforme a ordem lógica e cronológica dos autos."
 
       ORIENTAÇÕES ADICIONAIS:
       - Use Markdown para negritos.

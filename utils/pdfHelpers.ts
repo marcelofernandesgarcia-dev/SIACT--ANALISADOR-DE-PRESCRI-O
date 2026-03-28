@@ -1,9 +1,33 @@
 import * as pdfjsLib from 'pdfjs-dist';
-import { createWorker } from 'tesseract.js';
+import { createWorker, Worker } from 'tesseract.js';
 import { PDFMetadata } from '../types';
 
 // Configurar o worker do PDF.js para rodar no navegador via CDN compatível
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@4.0.379/build/pdf.worker.min.mjs`;
+
+let sharedWorker: Worker | null = null;
+
+/**
+ * Inicializa ou retorna o worker compartilhado do Tesseract.
+ */
+async function getSharedWorker() {
+  if (!sharedWorker) {
+    console.log("[OCR] Inicializando worker compartilhado do Tesseract...");
+    sharedWorker = await createWorker('por'); // Português
+  }
+  return sharedWorker;
+}
+
+/**
+ * Finaliza o worker compartilhado para liberar memória.
+ */
+export async function terminateSharedWorker() {
+  if (sharedWorker) {
+    console.log("[OCR] Finalizando worker compartilhado do Tesseract...");
+    await sharedWorker.terminate();
+    sharedWorker = null;
+  }
+}
 
 const cleanPDFDate = (pdfDate?: string): string | undefined => {
   if (!pdfDate) return undefined;
@@ -28,16 +52,21 @@ const performOCR = async (page: any, pageNum: number): Promise<string> => {
 
   await page.render({ canvasContext: context, viewport: viewport }).promise;
   
-  const worker = await createWorker('por'); // Português
-  const { data: { text, confidence } } = await worker.recognize(canvas);
-  await worker.terminate();
+  try {
+    const worker = await getSharedWorker();
+    console.log(`[OCR] Iniciando reconhecimento da página ${pageNum}...`);
+    const { data: { text, confidence } } = await worker.recognize(canvas);
 
-  let resultText = text;
-  if (confidence < 85) {
-    resultText = `⚠️ CONFERÊNCIA VISUAL OBRIGATÓRIA (OCR de baixa resolução: ${confidence}%)\n${text}`;
+    let resultText = text;
+    if (confidence < 85) {
+      resultText = `⚠️ CONFERÊNCIA VISUAL OBRIGATÓRIA (OCR de baixa resolução: ${confidence}%)\n${text}`;
+    }
+
+    return resultText;
+  } catch (error) {
+    console.error(`[OCR] Erro na página ${pageNum}:`, error);
+    return `[ERRO OCR PÁGINA ${pageNum}]`;
   }
-
-  return resultText;
 };
 
 /**
@@ -87,24 +116,35 @@ export const executeDeepOCR = async (
       let fullText = `--- INÍCIO DO ARQUIVO: ${file.name} ---\n`;
       let totalText = "";
       
-      for (let i = 1; i <= pdf.numPages; i++) {
-        const page = await pdf.getPage(i);
-        const textContent = await page.getTextContent();
-        
-        let pageText = textContent.items
-          .map((item: any) => (item as any).str)
-          .join(' ');
+      // Processamento em paralelo controlado (lotes de 4 páginas)
+      const BATCH_SIZE = 4;
+      for (let i = 1; i <= pdf.numPages; i += BATCH_SIZE) {
+        const batchPromises = [];
+        for (let j = i; j < i + BATCH_SIZE && j <= pdf.numPages; j++) {
+          batchPromises.push((async (pageNum) => {
+            const page = await pdf.getPage(pageNum);
+            const textContent = await page.getTextContent();
+            
+            let pageText = textContent.items
+              .map((item: any) => (item as any).str)
+              .join(' ');
 
-        // Se a página estiver vazia ou com pouquíssimo texto, tenta OCR
-        if (pageText.trim().length < 10) {
-          console.log(`[OCR] Página ${i} sem texto detectada. Iniciando OCR...`);
-          pageText = await performOCR(page, i);
-          pageText += " (OCR)";
+            if (pageText.trim().length < 10) {
+              console.log(`[OCR] Página ${pageNum} sem texto detectada. Iniciando OCR...`);
+              pageText = await performOCR(page, pageNum);
+              pageText += " (OCR)";
+            }
+            
+            if (onProgress) onProgress(pageNum, pdf.numPages);
+            return { pageNum, pageText };
+          })(j));
         }
         
-        if (onProgress) onProgress(i, pdf.numPages);
-        totalText += pageText;
-        fullText += `[ARQUIVO: ${file.name} | PÁGINA: ${i}]\n${pageText}\n\n`;
+        const results = await Promise.all(batchPromises);
+        results.sort((a, b) => a.pageNum - b.pageNum).forEach(res => {
+          totalText += res.pageText;
+          fullText += `[ARQUIVO: ${file.name} | PÁGINA: ${res.pageNum}]\n${res.pageText}\n\n`;
+        });
       }
 
       if (totalText.trim().length < 10) {

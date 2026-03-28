@@ -1,13 +1,14 @@
 import React from 'react';
 import { ProcessEvent, EventType } from '../types';
 import { EVENT_LABELS, TCU_CONFIG } from '../constants';
-import { formatTimeGap, sortEventsChronologically } from '../utils/analisadorPrescricao';
+import { formatTimeGap, sortEventsForTimeline } from '../utils/analisadorPrescricao';
 import { AlertCircle, FileText, Gavel, Mail, Archive, Clock, AlertTriangle } from 'lucide-react';
 
 interface TimelineProps {
   events: ProcessEvent[];
   factDate: string;
   prescriptionStartDate?: string;
+  processNumber?: string;
 }
 
 const getIcon = (type: EventType) => {
@@ -78,16 +79,17 @@ const TimelineGap: React.FC<{ startDate: string; endDate: string }> = ({ startDa
   );
 };
 
-const Timeline: React.FC<TimelineProps> = ({ events, factDate, prescriptionStartDate }) => {
+const Timeline: React.FC<TimelineProps> = ({ events, factDate, prescriptionStartDate, processNumber }) => {
   // Combine fact and events, sort by date
   const startPoint = prescriptionStartDate || factDate;
-  const allItems = sortEventsChronologically([
+  const allItems = sortEventsForTimeline([
     { 
       id: 'start', 
       date: startPoint, 
       type: prescriptionStartDate ? EventType.OUTRO_MARCO : EventType.FATO_GERADOR, 
       description: prescriptionStartDate ? 'Marco Inicial da Prescrição' : 'Data de Ocorrência dos Fatos', 
-      isInterruptive: true 
+      isInterruptive: true,
+      processNumber: processNumber || ""
     } as ProcessEvent, 
     ...events
   ]);

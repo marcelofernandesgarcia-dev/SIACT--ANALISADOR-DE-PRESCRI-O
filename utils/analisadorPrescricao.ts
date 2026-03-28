@@ -32,12 +32,16 @@ const yearsBetween = (d1: Date, d2: Date): number => {
  */
 export const sortEventsChronologically = (events: ProcessEvent[]): ProcessEvent[] => {
   return [...events].sort((a, b) => {
-    // 1º Critério: Data (Normalizada para YYYY-MM-DD para comparação confiável)
+    // 1ª PRIORIDADE: Número do Processo (Ordem Crescente)
+    const procA = a.processNumber || "";
+    const procB = b.processNumber || "";
+    const procCompare = procA.localeCompare(procB);
+    if (procCompare !== 0) return procCompare;
+
+    // 2ª PRIORIDADE: Data do Evento (Ordem Cronológica)
     const normalizeDate = (d: string) => {
       if (!d) return "9999-99-99";
-      // Se já estiver no formato ISO, retorna
       if (d.match(/^\d{4}-\d{2}-\d{2}$/)) return d;
-      // Se estiver no formato brasileiro DD/MM/YYYY, inverte
       const brMatch = d.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
       if (brMatch) return `${brMatch[3]}-${brMatch[2]}-${brMatch[1]}`;
       return d;
@@ -48,14 +52,14 @@ export const sortEventsChronologically = (events: ProcessEvent[]): ProcessEvent[
     const dateCompare = dateA.localeCompare(dateB);
     if (dateCompare !== 0) return dateCompare;
 
-    // 2º Critério: Número SEI (se ambos tiverem)
-    if (a.seiNumber && b.seiNumber) {
+    // 3ª PRIORIDADE: Número da Página/Fólio (Ordem Crescente)
+    // Se houver número SEI, ele atua como um sub-critério de fólio se a página for igual
+    if (a.seiNumber && b.seiNumber && a.pageNumber === b.pageNumber) {
       const seiA = parseInt(a.seiNumber.replace(/\D/g, '')) || 0;
       const seiB = parseInt(b.seiNumber.replace(/\D/g, '')) || 0;
       if (seiA !== seiB) return seiA - seiB;
     }
 
-    // 3º Critério: Número da Página
     const pageA = a.pageNumber || 0;
     const pageB = b.pageNumber || 0;
     if (pageA !== pageB) return pageA - pageB;
@@ -68,6 +72,41 @@ export const sortEventsChronologically = (events: ProcessEvent[]): ProcessEvent[
 
     return extractPage(a.location || "") - extractPage(b.location || "");
   });
+};
+
+/**
+ * Ordenação Multi-Nível (v7.9.4 - HIGH SPEED):
+ * 1. Número do Processo
+ * 2. Data do Evento
+ * 3. Número da Página (Fólio)
+ */
+export const sortEventsHighSpeed = (events: any[]) => {
+  return [...events].sort((a, b) => {
+    // 1. Comparar Processos
+    const procA = a.processNumber || "";
+    const procB = b.processNumber || "";
+    if (procA !== procB) return procA.localeCompare(procB);
+
+    // 2. Comparar Datas
+    const dateA = new Date(a.date).getTime();
+    const dateB = new Date(b.date).getTime();
+    if (dateA !== dateB) return dateA - dateB;
+
+    // 3. Comparar Páginas (Regex para pegar apenas os números)
+    const getPage = (loc: string) => {
+      const match = loc.match(/Pág\.\s*(\d+)/i);
+      return match ? parseInt(match[1], 10) : 0;
+    };
+    return getPage(a.location) - getPage(b.location);
+  });
+};
+
+/**
+ * Ordenação Multi-Critério: Processo -> Data -> Página
+ * Versão v7.9.4 - HIGH SPEED
+ */
+export const sortEventsForTimeline = (events: any[]) => {
+  return sortEventsHighSpeed(events);
 };
 
 const sortEvents = (events: ProcessEvent[]): ProcessEvent[] => {
@@ -331,10 +370,10 @@ export const checkBAPEligibility = (data: ProcessData, admissibility: AnalysisSt
 };
 
 export const runFullAnalysis = (data: ProcessData, adminSettings?: any): FinalAnalysis => {
-  // 0. Sort events chronologically to ensure analysis is consistent
+  // 0. Sort events with High Speed algorithm (v7.9.4)
   const sortedData = {
     ...data,
-    events: sortEventsChronologically(data.events)
+    events: sortEventsHighSpeed(data.events)
   };
 
   // Apply admin overrides to TCU_CONFIG if present

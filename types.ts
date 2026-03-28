@@ -18,6 +18,7 @@ export interface ProcessEvent {
   location?: string; // e.g. "Doc. SEI 1234567 | Pág. 45 | Parecer Técnico"
   seiNumber?: string; // Número SEI do documento
   pageNumber?: number; // Número da página no PDF/Processo
+  processNumber?: string; // Número do processo ao qual o evento pertence
 }
 
 export interface PDFMetadata {
