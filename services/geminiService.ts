@@ -358,11 +358,11 @@ export const parseProcessFromPDFText = async (
             }
             success = true;
             
-            // Pausa reduzida entre lotes (3 segundos = aprox. 20 RPM)
+            // Pausa reduzida entre lotes (1 segundo = aprox. 60 RPM)
             if (chunks.length > 1 && i < chunks.length - 1) {
               const waitMsg = `Aguardando intervalo entre lotes... (${i + 1}/${chunks.length})`;
               if (onProgress) onProgress(waitMsg);
-              await new Promise(resolve => setTimeout(resolve, 3000));
+              await new Promise(resolve => setTimeout(resolve, 1000));
             }
           } catch (e: any) {
             console.warn(`[Gemini] Falha no Lote ${i + 1} (Tentativa ${retries + 1}):`, e);
@@ -387,8 +387,8 @@ export const parseProcessFromPDFText = async (
     }
 
     // Chamada Final de Síntese e Extração de Metadados (Consolidação) com Retry
-    const contextSample = pdfText.length > 800000 
-      ? `${pdfText.substring(0, 400000)}\n\n[...]\n\n${pdfText.substring(pdfText.length - 400000)}`
+    const contextSample = pdfText.length > 100000 
+      ? `${pdfText.substring(0, 50000)}\n\n[TRECHO INTERMEDIÁRIO OMITIDO]\n\n${pdfText.substring(pdfText.length - 50000)}`
       : pdfText;
 
     let finalParsed: any = null;

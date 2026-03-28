@@ -112,25 +112,29 @@ function App() {
     };
   }, [notification]);
 
-  // Auto-analyze when data changes (local deterministic)
+  // Auto-analyze when data changes (local deterministic) with debounce
   useEffect(() => {
-    // Trigger analysis if we have at least a process number or events
-    if (data.processNumber || (data.events && data.events.length > 0)) {
-      console.log("[App] Executando análise determinística local...");
-      
-      let adminSettings = null;
-      try {
-        if (adminMetadata) adminSettings = JSON.parse(adminMetadata);
-      } catch (e) {
-        console.warn("Erro ao processar metadados de admin:", e);
-      }
+    const timer = setTimeout(() => {
+      // Trigger analysis if we have at least a process number or events
+      if (data.processNumber || (data.events && data.events.length > 0)) {
+        console.log("[App] Executando análise determinística local (Debounced)...");
+        
+        let adminSettings = null;
+        try {
+          if (adminMetadata) adminSettings = JSON.parse(adminMetadata);
+        } catch (e) {
+          console.warn("Erro ao processar metadados de admin:", e);
+        }
 
-      const result = runFullAnalysis(data, adminSettings);
-      setAnalysis(prev => ({
-        ...result,
-        aiParecer: prev?.aiParecer // Keep AI text if exists
-      }));
-    }
+        const result = runFullAnalysis(data, adminSettings);
+        setAnalysis(prev => ({
+          ...result,
+          aiParecer: prev?.aiParecer // Keep AI text if exists
+        }));
+      }
+    }, 500); // Aguarda 500ms de inatividade para analisar
+
+    return () => clearTimeout(timer);
   }, [data.events, data.debtValue, data.dateOfFact, data.processNumber, adminMetadata]);
 
   const handleAddEvent = () => {
@@ -242,18 +246,22 @@ function App() {
     try {
       let combinedText = "";
       let combinedMetadata: PDFMetadata[] = [];
-      
+
+      // Processamento SEQUENCIAL para preservar RAM
       for (let i = 0; i < files.length; i++) {
-        if (cancelRef.current) break;
         const file = files[i];
-        setNotification({ message: `Lendo PDF ${i + 1} de ${files.length}... (${file.name})`, type: 'info' });
+        setLoadingMessage(`Processando Volume ${i + 1} de ${files.length}...`);
         
+        // O Cache Local (localStorage) é seu melhor amigo aqui
         const { text, metadata } = await processPdfWithCache(file, (page, total) => {
-          setNotification({ message: `Lendo PDF ${i + 1}/${files.length} - Página ${page}/${total}`, type: 'info' });
+          setNotification({ message: `Volume ${i + 1}: Página ${page}/${total}`, type: 'info' });
         });
-        
+
         combinedText += `\n\n--- CONTEÚDO DO ARQUIVO: ${file.name} ---\n\n${text}`;
         combinedMetadata.push(metadata);
+        
+        // Pequena pausa para o navegador "respirar" e atualizar a UI
+        await new Promise(resolve => setTimeout(resolve, 100));
       }
 
       if (cancelRef.current) {

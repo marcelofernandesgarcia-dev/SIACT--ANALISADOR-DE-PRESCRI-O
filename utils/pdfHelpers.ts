@@ -116,8 +116,8 @@ export const executeDeepOCR = async (
       let fullText = `--- INÍCIO DO ARQUIVO: ${file.name} ---\n`;
       let totalText = "";
       
-      // Processamento em paralelo controlado (lotes de 4 páginas)
-      const BATCH_SIZE = 4;
+      // Processamento em paralelo controlado (lotes de 2 páginas para maior estabilidade)
+      const BATCH_SIZE = 2;
       for (let i = 1; i <= pdf.numPages; i += BATCH_SIZE) {
         const batchPromises = [];
         for (let j = i; j < i + BATCH_SIZE && j <= pdf.numPages; j++) {
@@ -141,6 +141,13 @@ export const executeDeepOCR = async (
         }
         
         const results = await Promise.all(batchPromises);
+        
+        // Limpeza agressiva após cada lote para evitar vazamento de memória em processos longos
+        await terminateSharedWorker();
+        
+        // CRITICAL: Limpeza explícita de referências de canvas e contextos
+        batchPromises.length = 0;
+
         results.sort((a, b) => a.pageNum - b.pageNum).forEach(res => {
           totalText += res.pageText;
           fullText += `[ARQUIVO: ${file.name} | PÁGINA: ${res.pageNum}]\n${res.pageText}\n\n`;
@@ -152,6 +159,11 @@ export const executeDeepOCR = async (
       }
       
       fullText += `--- FIM DO ARQUIVO: ${file.name} ---\n\n`;
+      
+      // Finalizar o worker imediatamente após o uso se não houver mais arquivos na fila
+      // Isso libera centenas de MB de RAM
+      await terminateSharedWorker();
+
       return { text: fullText, metadata };
     } catch (err: any) {
       console.error(`[PDF] Erro em ${file.name}:`, err);
