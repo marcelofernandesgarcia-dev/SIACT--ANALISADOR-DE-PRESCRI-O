@@ -312,7 +312,7 @@ export const parseProcessFromPDFText = async (
 
   try {
     let allEvents: any[] = [];
-    const CHUNK_SIZE = 150000; // Reduzido de 250k para 150k para processamento mais rápido e preciso
+    const CHUNK_SIZE = 500000; // Aumentado significativamente para reduzir o número de requisições (menos 429)
     
     if (pdfText.length > CHUNK_SIZE) {
       console.log(`[Gemini] Processo volumoso detectado (${pdfText.length} caracteres). Fragmentando em lotes de ${CHUNK_SIZE} para análise.`);
@@ -325,7 +325,7 @@ export const parseProcessFromPDFText = async (
       for (let i = 0; i < chunks.length; i++) {
         let success = false;
         let retries = 0;
-        const maxRetries = 5; // Aumentado para 5 tentativas
+        const maxRetries = 6; // Aumentado para 6 tentativas
 
         while (!success && retries <= maxRetries) {
           const progressMsg = `Analisando Lote ${i + 1}/${chunks.length} (Tentativa ${retries + 1})...`;
@@ -358,19 +358,19 @@ export const parseProcessFromPDFText = async (
             }
             success = true;
             
-            // Pausa reduzida entre lotes (1 segundo = aprox. 60 RPM)
+            // Pausa estratégica entre lotes (4 segundos para respeitar limites de RPM da conta gratuita)
             if (chunks.length > 1 && i < chunks.length - 1) {
-              const waitMsg = `Aguardando intervalo entre lotes... (${i + 1}/${chunks.length})`;
+              const waitMsg = `Respeitando limites da API... (${i + 1}/${chunks.length})`;
               if (onProgress) onProgress(waitMsg);
-              await new Promise(resolve => setTimeout(resolve, 1000));
+              await new Promise(resolve => setTimeout(resolve, 4000));
             }
           } catch (e: any) {
             console.warn(`[Gemini] Falha no Lote ${i + 1} (Tentativa ${retries + 1}):`, e);
-            if (e.message?.includes("429")) {
+            if (e.message?.includes("429") || e.message?.includes("quota")) {
               retries++;
               if (retries <= maxRetries) {
-                const waitTime = 15000 * retries; // Backoff: 15s, 30s, 45s...
-                const retryMsg = `Limite de requisições atingido. Aguardando ${waitTime/1000}s para nova tentativa...`;
+                const waitTime = 30000 * retries; // Backoff agressivo: 30s, 60s, 90s...
+                const retryMsg = `Limite de cota atingido. Aguardando ${waitTime/1000}s para estabilização...`;
                 if (onProgress) onProgress(retryMsg);
                 console.log(`[Gemini] ${retryMsg}`);
                 await new Promise(resolve => setTimeout(resolve, waitTime));
@@ -387,19 +387,22 @@ export const parseProcessFromPDFText = async (
     }
 
     // Chamada Final de Síntese e Extração de Metadados (Consolidação) com Retry
-    const contextSample = pdfText.length > 150000 
-      ? `${pdfText.substring(0, 75000)}\n\n[...CONTEÚDO INTERMÉDIO OMITIDO PARA ESTABILIDADE...]\n\n${pdfText.substring(pdfText.length - 75000)}`
+    // Redução estratégica de contexto: Focamos no início e fim do processo (onde estão os dados mestres)
+    const contextSample = pdfText.length > 100000 
+      ? `${pdfText.substring(0, 50000)}\n\n[...TRECHO INTERMEDIÁRIO REMOVIDO PARA ESTABILIDADE...]\n\n${pdfText.substring(pdfText.length - 50000)}`
       : pdfText;
 
     let finalParsed: any = null;
     let finalRetries = 0;
-    const maxFinalRetries = 4; // Aumentado para 4 tentativas
+    const maxFinalRetries = 6; // Aumentado para 6 tentativas
 
     while (!finalParsed && finalRetries <= maxFinalRetries) {
       const progressMsg = `Iniciando Consolidação Final (Tentativa ${finalRetries + 1})...`;
       if (onProgress) onProgress(progressMsg);
       console.log(`[Gemini] ${progressMsg}`);
       try {
+        // Pausa de segurança antes da consolidação final
+        if (finalRetries === 0) await new Promise(resolve => setTimeout(resolve, 2000));
         const finalResponse = await ai.models.generateContent({
           model: 'gemini-3-flash-preview',
           config: {
@@ -452,16 +455,16 @@ export const parseProcessFromPDFText = async (
         finalParsed = JSON.parse(finalResponse.text);
       } catch (e: any) {
         console.warn(`[Gemini] Falha na Consolidação Final (Tentativa ${finalRetries + 1}):`, e);
-        if (e.message?.includes("429")) {
+        if (e.message?.includes("429") || e.message?.includes("quota")) {
           finalRetries++;
           if (finalRetries <= maxFinalRetries) {
-            const waitTime = 20000 * finalRetries; // Backoff: 20s, 40s, 60s...
-            const retryMsg = `Limite atingido na consolidação. Aguardando ${waitTime/1000}s...`;
+            const waitTime = 40000 * finalRetries; // Backoff agressivo: 40s, 80s, 120s...
+            const retryMsg = `Limite atingido na fase final. Aguardando ${waitTime/1000}s para liberação de cota...`;
             if (onProgress) onProgress(retryMsg);
             console.log(`[Gemini] ${retryMsg}`);
             await new Promise(resolve => setTimeout(resolve, waitTime));
           } else {
-            throw new Error("Limite de requisições da IA atingido na fase final após várias tentativas. Por favor, aguarde 2 minutos.");
+            throw new Error("Limite de cota da IA esgotado após várias tentativas. Por favor, aguarde 3 minutos antes de tentar novamente.");
           }
         } else {
           throw e;

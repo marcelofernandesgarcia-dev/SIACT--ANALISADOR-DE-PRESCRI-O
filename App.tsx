@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useGoogleLogin, googleLogout, GoogleOAuthProvider } from '@react-oauth/google';
-import { ShieldCheck, Plus, Brain, Download, RotateCcw, AlertTriangle, FileUp, Loader2, FileText, MessageCircle, BarChart3, CheckCircle2, Clock, Info, Scale, Save, X, Printer, BookOpen, UserCheck } from 'lucide-react';
+import { ShieldCheck, Plus, Brain, Download, RotateCcw, RefreshCw, AlertTriangle, FileUp, Loader2, FileText, MessageCircle, BarChart3, CheckCircle2, Clock, Info, Scale, Save, X, Printer, BookOpen, UserCheck } from 'lucide-react';
 import { motion } from 'motion/react';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
@@ -94,9 +94,12 @@ function App() {
   });
   const [analysis, setAnalysis] = useState<FinalAnalysis | null>(null);
   const [loadingAI, setLoadingAI] = useState(false);
+  const [hasTextForRetry, setHasTextForRetry] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState("Processando...");
   const [notification, setNotification] = useState<{ message: string; type: 'info' | 'error' | 'success' | 'warning' } | null>(null);
   const cancelRef = useRef(false);
+  const combinedTextRef = useRef<string>("");
+  const combinedMetadataRef = useRef<PDFMetadata[]>([]);
   const notificationTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Auto-dismiss notification
@@ -244,8 +247,9 @@ function App() {
     cancelRef.current = false;
     
     try {
-      let combinedText = "";
-      let combinedMetadata: PDFMetadata[] = [];
+      combinedTextRef.current = "";
+      combinedMetadataRef.current = [];
+      setHasTextForRetry(false);
 
       for (let i = 0; i < files.length; i++) {
         if (cancelRef.current) break;
@@ -255,11 +259,11 @@ function App() {
           setNotification({ message: `Volume ${i + 1}/${files.length}: Pág ${page}/${total}`, type: 'info' });
         });
 
-        combinedText += `\n\n--- CONTEÚDO DO ARQUIVO: ${file.name} ---\n\n${text}`;
-        combinedMetadata.push(metadata);
+        combinedTextRef.current += text;
+        combinedMetadataRef.current.push(metadata);
         
-        // Pequena pausa para o navegador "respirar" e atualizar a UI
-        await new Promise(resolve => setTimeout(resolve, 100));
+        // Limpeza explícita do Worker após cada arquivo concluído
+        await terminateSharedWorker();
       }
 
       if (cancelRef.current) {
@@ -276,37 +280,69 @@ function App() {
         return 9999;
       };
 
-      combinedMetadata.sort((a, b) => {
+      combinedMetadataRef.current.sort((a, b) => {
         const yearA = extractYear(a.fileName || '');
         const yearB = extractYear(b.fileName || '');
         return yearA - yearB;
       });
 
-      setNotification({ message: "Consolidando análise final...", type: 'info' });
+      setHasTextForRetry(true);
+      await performAIAnalysis();
       
-      const parsedData = await parseProcessFromPDFText(combinedText, adminMetadata, (msg) => {
-        setNotification({ message: msg, type: 'info' });
-      });
-
-      // CRITICAL: Limpar a string massiva ANTES de atualizar o estado da UI
-      combinedText = ""; 
-      
-      setData(prev => ({
-        ...prev,
-        ...parsedData,
-        pdfMetadata: combinedMetadata
-      }));
-      
-      setNotification({ message: "Sucesso!", type: 'success' });
     } catch (error: any) {
       console.error("Critical Analysis Error:", error);
-      setLoadingAI(false); // Fecha o loading em caso de erro
+      setLoadingAI(false);
       setNotification({ message: `Erro: ${error.message}`, type: 'error' });
     } finally {
       setLoadingAI(false);
       if (e.target) e.target.value = '';
       await terminateSharedWorker();
     }
+  };
+
+  const performAIAnalysis = async () => {
+    if (!combinedTextRef.current) return;
+    
+    setLoadingMessage("Consolidando análise final...");
+    setLoadingAI(true);
+    
+    try {
+      setNotification({ message: "Iniciando análise com IA...", type: 'info' });
+      
+      const parsedData = await parseProcessFromPDFText(combinedTextRef.current, adminMetadata, (msg) => {
+        setNotification({ message: msg, type: 'info' });
+      });
+
+      // Limpeza da string gigante imediatamente após o uso da IA para liberar RAM
+      // Mantemos apenas se o usuário precisar retentar, mas para segurança de memória, limpamos se for sucesso
+      combinedTextRef.current = ""; 
+      setHasTextForRetry(false);
+      
+      setData(prev => ({
+        ...prev,
+        ...parsedData,
+        pdfMetadata: combinedMetadataRef.current
+      }));
+      
+      setNotification({ message: "Análise concluída com sucesso!", type: 'success' });
+    } catch (error: any) {
+      console.error("AI Analysis Error:", error);
+      setNotification({ 
+        message: `Falha na IA: ${error.message}. Você pode tentar novamente clicando no botão de reprocessamento.`, 
+        type: 'error' 
+      });
+      throw error;
+    } finally {
+      setLoadingAI(false);
+    }
+  };
+
+  const handleRetryAnalysis = async () => {
+    if (!combinedTextRef.current) {
+      setNotification({ message: "Nenhum texto carregado para reprocessar. Por favor, faça o upload novamente.", type: 'warning' });
+      return;
+    }
+    await performAIAnalysis();
   };
 
 
@@ -544,6 +580,15 @@ function App() {
             >
               <RotateCcw className="w-4 h-4" /> NOVA ANÁLISE
             </button>
+            {hasTextForRetry && (
+              <button 
+                onClick={handleRetryAnalysis}
+                className="px-6 py-2.5 rounded-lg text-sm font-bold transition flex items-center gap-2 shadow-sm text-amber-400 hover:bg-amber-900/20 hover:text-amber-300 border border-amber-900/30"
+                title="Tentar novamente a análise de IA sem reprocessar os PDFs"
+              >
+                <RefreshCw className={`w-4 h-4 ${loadingAI ? 'animate-spin' : ''}`} /> REPROCESSAR IA
+              </button>
+            )}
             <button 
               onClick={() => setIsInfoModalOpen(true)}
               className="px-6 py-2.5 rounded-lg text-sm font-bold transition flex items-center gap-2 shadow-sm text-slate-300 hover:bg-slate-700 hover:text-white border border-slate-700"

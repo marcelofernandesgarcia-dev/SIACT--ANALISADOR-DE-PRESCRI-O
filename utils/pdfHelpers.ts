@@ -142,6 +142,9 @@ export const executeDeepOCR = async (
         
         const results = await Promise.all(batchPromises);
         
+        // Pequeno delay para permitir o desenho da UI e evitar congelamento do browser
+        await new Promise(resolve => setTimeout(resolve, 50));
+        
         // Limpeza agressiva após cada lote para evitar vazamento de memória em processos longos
         await terminateSharedWorker();
         

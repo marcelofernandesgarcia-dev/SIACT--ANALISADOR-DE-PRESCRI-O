@@ -87,17 +87,23 @@ export const sortEventsHighSpeed = (events: any[]) => {
     const procB = b.processNumber || "";
     if (procA !== procB) return procA.localeCompare(procB);
 
-    // 2. Comparar Datas
-    const dateA = new Date(a.date).getTime();
-    const dateB = new Date(b.date).getTime();
+    // 2. Comparar Datas (v7.9.5 - ROBUST)
+    const normalizeDate = (d: string) => {
+      if (!d) return 0;
+      const t = new Date(d).getTime();
+      return isNaN(t) ? 0 : t;
+    };
+    const dateA = normalizeDate(a.date);
+    const dateB = normalizeDate(b.date);
     if (dateA !== dateB) return dateA - dateB;
 
     // 3. Comparar Páginas (Regex para pegar apenas os números)
     const getPage = (loc: string) => {
+      if (!loc) return 0;
       const match = loc.match(/Pág\.\s*(\d+)/i);
       return match ? parseInt(match[1], 10) : 0;
     };
-    return getPage(a.location) - getPage(b.location);
+    return getPage(a.location || "") - getPage(b.location || "");
   });
 };
 
