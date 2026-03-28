@@ -5,6 +5,7 @@ import { PDFMetadata } from '../types';
 // Configurar o worker do PDF.js para rodar no navegador via CDN compatível
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@4.0.379/build/pdf.worker.min.mjs`;
 
+const BATCH_SIZE = 2; // Reduzido para evitar sobrecarga do processador
 let sharedWorker: Worker | null = null;
 
 /**
@@ -116,8 +117,7 @@ export const executeDeepOCR = async (
       let fullText = `--- INÍCIO DO ARQUIVO: ${file.name} ---\n`;
       let totalText = "";
       
-      // Processamento em paralelo controlado (lotes de 2 páginas para maior estabilidade)
-      const BATCH_SIZE = 2;
+      // Processamento em paralelo controlado (lotes menores para maior estabilidade)
       for (let i = 1; i <= pdf.numPages; i += BATCH_SIZE) {
         const batchPromises = [];
         for (let j = i; j < i + BATCH_SIZE && j <= pdf.numPages; j++) {
@@ -167,6 +167,8 @@ export const executeDeepOCR = async (
       return { text: fullText, metadata };
     } catch (err: any) {
       console.error(`[PDF] Erro em ${file.name}:`, err);
+      // Garantir o encerramento do worker mesmo em caso de erro
+      await terminateSharedWorker();
       throw err;
     }
   })();

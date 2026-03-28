@@ -247,14 +247,12 @@ function App() {
       let combinedText = "";
       let combinedMetadata: PDFMetadata[] = [];
 
-      // Processamento SEQUENCIAL para preservar RAM
       for (let i = 0; i < files.length; i++) {
+        if (cancelRef.current) break;
         const file = files[i];
-        setLoadingMessage(`Processando Volume ${i + 1} de ${files.length}...`);
         
-        // O Cache Local (localStorage) é seu melhor amigo aqui
         const { text, metadata } = await processPdfWithCache(file, (page, total) => {
-          setNotification({ message: `Volume ${i + 1}: Página ${page}/${total}`, type: 'info' });
+          setNotification({ message: `Volume ${i + 1}/${files.length}: Pág ${page}/${total}`, type: 'info' });
         });
 
         combinedText += `\n\n--- CONTEÚDO DO ARQUIVO: ${file.name} ---\n\n${text}`;
@@ -284,18 +282,14 @@ function App() {
         return yearA - yearB;
       });
 
-      setNotification({ message: "Analisando conteúdo com IA... Isso pode levar alguns minutos.", type: 'info' });
-      
-      // Mock OCR errors for UI demonstration
-      setOcrErrors([
-        { page: 12 },
-        { page: 45 },
-        { page: 89 }
-      ]);
+      setNotification({ message: "Consolidando análise final...", type: 'info' });
       
       const parsedData = await parseProcessFromPDFText(combinedText, adminMetadata, (msg) => {
         setNotification({ message: msg, type: 'info' });
       });
+
+      // CRITICAL: Limpar a string massiva ANTES de atualizar o estado da UI
+      combinedText = ""; 
       
       setData(prev => ({
         ...prev,
@@ -303,10 +297,11 @@ function App() {
         pdfMetadata: combinedMetadata
       }));
       
-      setNotification({ message: "Dados extraídos com sucesso!", type: 'success' });
+      setNotification({ message: "Sucesso!", type: 'success' });
     } catch (error: any) {
-      console.error("Upload Error:", error);
-      setNotification({ message: `Erro ao processar PDF: ${error.message || 'Falha desconhecida'}`, type: 'error' });
+      console.error("Critical Analysis Error:", error);
+      setLoadingAI(false); // Fecha o loading em caso de erro
+      setNotification({ message: `Erro: ${error.message}`, type: 'error' });
     } finally {
       setLoadingAI(false);
       if (e.target) e.target.value = '';

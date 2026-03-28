@@ -387,8 +387,8 @@ export const parseProcessFromPDFText = async (
     }
 
     // Chamada Final de Síntese e Extração de Metadados (Consolidação) com Retry
-    const contextSample = pdfText.length > 100000 
-      ? `${pdfText.substring(0, 50000)}\n\n[TRECHO INTERMEDIÁRIO OMITIDO]\n\n${pdfText.substring(pdfText.length - 50000)}`
+    const contextSample = pdfText.length > 150000 
+      ? `${pdfText.substring(0, 75000)}\n\n[...CONTEÚDO INTERMÉDIO OMITIDO PARA ESTABILIDADE...]\n\n${pdfText.substring(pdfText.length - 75000)}`
       : pdfText;
 
     let finalParsed: any = null;
