@@ -6,7 +6,7 @@ import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import { ProcessData, ProcessEvent, EventType, FinalAnalysis, PDFMetadata } from './types';
 import { EVENT_LABELS } from './constants';
-import { runFullAnalysis } from './utils/analisadorPrescricao';
+import { runFullAnalysis, sortEventsChronologically } from './utils/analisadorPrescricao';
 import { analyzeEventNature, generateLegalOpinion, parseProcessFromPDFText, handleMultiFileUpload, prepararDownloadParecer } from './services/geminiService';
 import { downloadFile, generateTXT, generateHTMLDoc } from './utils/exportHelpers';
 import { processPdfWithCache } from './utils/pdfHelpers';
@@ -94,6 +94,7 @@ function App() {
   });
   const [analysis, setAnalysis] = useState<FinalAnalysis | null>(null);
   const [loadingAI, setLoadingAI] = useState(false);
+  const [loadingMessage, setLoadingMessage] = useState("Processando...");
   const [notification, setNotification] = useState<{ message: string; type: 'info' | 'error' | 'success' | 'warning' } | null>(null);
   const cancelRef = useRef(false);
   const notificationTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -134,20 +135,22 @@ function App() {
 
   const handleAddEvent = () => {
     if (newEvent.date && newEvent.description) {
+      const event: ProcessEvent = {
+        id: Date.now().toString(),
+        date: newEvent.date!,
+        type: newEvent.type || EventType.OUTRO_MARCO,
+        description: newEvent.description!,
+        isInterruptive: newEvent.isInterruptive ?? true,
+        location: newEvent.location,
+        seiNumber: newEvent.seiNumber,
+        pageNumber: newEvent.pageNumber
+      };
+
       setData(prev => ({
         ...prev,
-        events: [
-          ...prev.events,
-          {
-            id: Date.now().toString(),
-            date: newEvent.date!,
-            type: newEvent.type || EventType.OUTRO_MARCO,
-            description: newEvent.description!,
-            isInterruptive: newEvent.isInterruptive ?? true
-          }
-        ]
+        events: sortEventsChronologically([...prev.events, event])
       }));
-      setNewEvent({ date: '', type: EventType.OUTRO_MARCO, description: '', isInterruptive: true });
+      setNewEvent({ date: '', type: EventType.OUTRO_MARCO, description: '', isInterruptive: true, location: '', seiNumber: '', pageNumber: undefined });
     }
   };
 
@@ -177,29 +180,43 @@ function App() {
       return;
     }
 
+    setLoadingMessage("Classificando Evento...");
     setLoadingAI(true);
-    const nature = await analyzeEventNature(newEvent.description);
-    setLoadingAI(false);
+    try {
+      const nature = await analyzeEventNature(newEvent.description);
 
-    if (nature.type !== 'ERROR') {
-      setNewEvent(prev => ({
-        ...prev,
-        type: nature.type as EventType || EventType.OUTRO_MARCO,
-        isInterruptive: nature.type !== EventType.MERO_EXPEDIENTE
-      }));
-      setNotification({ 
-        message: `Sugestão IA: ${nature.type}\nJustificativa: ${nature.justification}`, 
-        type: 'info' 
-      });
+      if (nature.type !== 'ERROR') {
+        setNewEvent(prev => ({
+          ...prev,
+          type: nature.type as EventType || EventType.OUTRO_MARCO,
+          isInterruptive: nature.type !== EventType.MERO_EXPEDIENTE
+        }));
+        setNotification({ 
+          message: `Sugestão IA: ${nature.type}\nJustificativa: ${nature.justification}`, 
+          type: 'info' 
+        });
+      }
+    } catch (error: any) {
+      console.error("Classification Error:", error);
+      setNotification({ message: `Erro na classificação: ${error.message || 'Falha na IA'}`, type: 'error' });
+    } finally {
+      setLoadingAI(false);
     }
   };
 
   const generateFullOpinion = async () => {
     if (!analysis) return;
+    setLoadingMessage("Gerando Parecer...");
     setLoadingAI(true);
-    const text = await generateLegalOpinion(data, analysis);
-    setAnalysis(prev => prev ? ({ ...prev, aiParecer: text }) : null);
-    setLoadingAI(false);
+    try {
+      const text = await generateLegalOpinion(data, analysis);
+      setAnalysis(prev => prev ? ({ ...prev, aiParecer: text }) : null);
+    } catch (error: any) {
+      console.error("Opinion Generation Error:", error);
+      setNotification({ message: `Erro ao gerar parecer: ${error.message || 'Falha na IA'}`, type: 'error' });
+    } finally {
+      setLoadingAI(false);
+    }
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -217,6 +234,7 @@ function App() {
       return;
     }
 
+    setLoadingMessage("Processando PDFs...");
     setLoadingAI(true);
     cancelRef.current = false;
     
@@ -292,6 +310,7 @@ function App() {
       return;
     }
 
+    setLoadingMessage("Gerando PDF...");
     setLoadingAI(true);
     console.log("[PDF] Iniciando geração do PDF da Linha do Tempo...");
     
@@ -397,6 +416,7 @@ function App() {
       return;
     }
 
+    setLoadingMessage("Gerando PDF da Minuta...");
     setLoadingAI(true);
     console.log("[PDF] Gerando PDF da Minuta (Padrão Ofício)...");
 
@@ -835,12 +855,35 @@ function App() {
                     </button>
                   </div>
 
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-slate-600 mb-1">Doc. SEI</label>
+                      <input 
+                        type="text" 
+                        className="w-full p-2 border border-slate-300 rounded focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                        placeholder="Ex: 1234567"
+                        value={newEvent.seiNumber || ''}
+                        onChange={e => setNewEvent({...newEvent, seiNumber: e.target.value})}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-slate-600 mb-1">Página (Fólio)</label>
+                      <input 
+                        type="number" 
+                        className="w-full p-2 border border-slate-300 rounded focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                        placeholder="Ex: 45"
+                        value={newEvent.pageNumber || ''}
+                        onChange={e => setNewEvent({...newEvent, pageNumber: parseInt(e.target.value) || undefined})}
+                      />
+                    </div>
+                  </div>
+
                   <div>
-                    <label className="block text-sm font-medium text-slate-600 mb-1">Localização (Pág/SEI)</label>
+                    <label className="block text-sm font-medium text-slate-600 mb-1">Referência Completa (Opcional)</label>
                     <input 
                       type="text" 
                       className="w-full p-2 border border-slate-300 rounded focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-                      placeholder="Ex: Pág. 15 (SEI 1234567)"
+                      placeholder="Ex: Doc. SEI 1234567 | Pág. 45 | Parecer"
                       value={newEvent.location || ''}
                       onChange={e => setNewEvent({...newEvent, location: e.target.value})}
                     />
@@ -1111,7 +1154,7 @@ function App() {
               <Brain className="absolute inset-0 m-auto w-8 h-8 text-blue-600 animate-pulse" />
             </div>
             <h3 className="text-xl font-bold text-slate-800 mb-2">
-              Gerando Parecer...
+              {loadingMessage}
             </h3>
             <p className="text-sm text-slate-500 leading-relaxed">
               A IA está redigindo a fundamentação jurídica baseada nas normas do TCU.

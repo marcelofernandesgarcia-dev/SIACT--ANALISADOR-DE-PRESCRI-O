@@ -1,7 +1,7 @@
 import React from 'react';
 import { ProcessEvent, EventType } from '../types';
 import { EVENT_LABELS, TCU_CONFIG } from '../constants';
-import { formatTimeGap } from '../utils/analisadorPrescricao';
+import { formatTimeGap, sortEventsChronologically } from '../utils/analisadorPrescricao';
 import { AlertCircle, FileText, Gavel, Mail, Archive, Clock, AlertTriangle } from 'lucide-react';
 
 interface TimelineProps {
@@ -81,7 +81,7 @@ const TimelineGap: React.FC<{ startDate: string; endDate: string }> = ({ startDa
 const Timeline: React.FC<TimelineProps> = ({ events, factDate, prescriptionStartDate }) => {
   // Combine fact and events, sort by date
   const startPoint = prescriptionStartDate || factDate;
-  const allItems = [
+  const allItems = sortEventsChronologically([
     { 
       id: 'start', 
       date: startPoint, 
@@ -90,7 +90,7 @@ const Timeline: React.FC<TimelineProps> = ({ events, factDate, prescriptionStart
       isInterruptive: true 
     } as ProcessEvent, 
     ...events
-  ].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  ]);
 
   return (
     <div className="relative border-l-2 border-slate-200 ml-4 space-y-2 py-4">
@@ -113,13 +113,13 @@ const Timeline: React.FC<TimelineProps> = ({ events, factDate, prescriptionStart
                 </div>
                 <p className="text-sm text-slate-800 font-medium break-words">{event.description}</p>
                 
-                <div className="mt-2 p-2 bg-blue-50 border-l-4 border-blue-400 rounded">
-                  <p className="text-[10px] font-bold text-blue-800 uppercase tracking-tight">
-                    Referência de Auditoria:
-                  </p>
-                  <p className="text-[11px] font-mono text-blue-700 break-words">
-                    {event.location || "Localização não identificada"}
-                  </p>
+                <div className="mt-2 p-1.5 bg-blue-50 border-l-2 border-blue-400 rounded text-[10px] font-mono">
+                  <span className="text-blue-800 font-bold uppercase block mb-0.5">Ref. Auditoria:</span>
+                  <span className="text-blue-700 leading-tight">
+                    {event.location || (event.seiNumber || event.pageNumber !== undefined ? 
+                      `${event.seiNumber ? `Doc. SEI ${event.seiNumber} | ` : ''}${event.pageNumber !== undefined ? `Pág. ${event.pageNumber}` : ''}` : 
+                      "Localização não identificada no PDF")}
+                  </span>
                 </div>
               </div>
               <div className="mt-2 sm:mt-0 text-right">

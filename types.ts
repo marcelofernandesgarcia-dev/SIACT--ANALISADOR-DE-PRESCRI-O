@@ -15,7 +15,9 @@ export interface ProcessEvent {
   type: EventType;
   description: string;
   isInterruptive: boolean;
-  location?: string; // e.g. "Pág. 12 (SEI 123456)"
+  location?: string; // e.g. "Doc. SEI 1234567 | Pág. 45 | Parecer Técnico"
+  seiNumber?: string; // Número SEI do documento
+  pageNumber?: number; // Número da página no PDF/Processo
 }
 
 export interface PDFMetadata {

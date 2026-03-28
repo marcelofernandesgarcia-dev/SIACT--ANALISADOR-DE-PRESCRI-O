@@ -4,26 +4,27 @@
  */
 
 import { GoogleGenAI, Chat, Type } from "@google/genai";
-import { ProcessData, AnalysisStepResult, EventType } from "../types";
+import { ProcessData, AnalysisStepResult, EventType, ProcessEvent, PDFMetadata } from "../types";
+import { sortEventsChronologically } from "../utils/analisadorPrescricao";
 
 export const SYSTEM_INSTRUCTIONS_SIACT = `
-# SIACT v7.9.2 - MASTER SENTINELA (RASTREABILIDADE TOTAL)
+# SIACT v7.9.2 - MASTER SENTINELA (RASTREABILIDADE SEI)
 
-[PROTOCOLO DE ORDENAÇÃO E LÓGICA]
-- CRONOLOGIA: Eventos devem seguir a ordem do mais antigo para o mais recente.
-- FÓLIO REAL: Em caso de mesma data, a ordem é definida pela página crescente do PDF.
-- VIGÊNCIA: Organizar a análise conforme o fluxo lógico: Fato Gerador -> Medidas de Cobrança -> Instrução de TCE.
+[RASTREABILIDADE EXIGIDA]
+- LOCALIZAÇÃO: O campo 'location' DEVE conter obrigatoriamente: "Doc. SEI [Nº] | Pág. [Nº] | [Tipo de Documento]".
+- SEI: Extraia o número SEI para o campo 'seiNumber'.
+- PÁGINA: Extraia o número da página para o campo 'pageNumber'.
+- FÓLIO REAL: Use sempre a numeração de página real encontrada no arquivo PDF, nunca contagens internas (1, 2).
+- DOCUMENTOS ESCANEADOS: Identificar como "Fólio/Pág [Nº]" para processos físicos.
 
-[RIGOR DE RASTREABILIDADE - SEI & PDF]
-- CAMPO LOCATION: Deve conter obrigatoriamente: "Doc. SEI [Nº] | Pág. [Nº] | [Tipo de Documento]".
-- DOCUMENTOS ESCANEADOS: Identificar como "Fólio/Pág [Nº]" para processos físicos digitalizados.
-- PROIBIDO: Usar contagens genéricas (ex: 1, 2). Use sempre a numeração oficial do documento ou do fólio.
+[ORDENAÇÃO LÓGICA]
+- Apresentar eventos em ordem cronológica estrita (Formato YYYY-MM-DD). 
+- Em caso de mesma data, ordenar por número crescente de página (Fólio).
+- Se houver número SEI, ele deve ser extraído separadamente.
 
-[CLASSIFICAÇÃO FAQ 2026]
-- MERO EXPEDIENTE: Pedidos de vista, juntada de procuração ou certidões NÃO interrompem a prescrição.
-
-[SELO DE TRANSPARÊNCIA]
-"🤖 DOCUMENTO ELABORADO POR INTELIGÊNCIA ARTIFICIAL (SIACT v7.9.2). A fidedignidade dos dados técnicos e fólios citados deve ser conferida pelo servidor responsável antes de qualquer decisão administrativa, conforme Manual de Redação da Presidência da República."
+[RIGOR FAQ 2026]
+- MERO EXPEDIENTE: Pedidos de vista, certidões ou procurações NÃO interrompem a prescrição.
+- REDAÇÃO: Seguir o Manual da Presidência (MRPR). Proibido incluir tags de [GRID] no texto final.
 `;
 
 /**
@@ -192,13 +193,24 @@ export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: s
         items: {
           type: Type.OBJECT,
           properties: {
-            date: { type: Type.STRING },
+            date: { 
+              type: Type.STRING,
+              description: "Data do evento no formato ISO (YYYY-MM-DD)"
+            },
             type: { type: Type.STRING },
             description: { type: Type.STRING },
             isInterruptive: { type: Type.BOOLEAN },
             location: { 
               type: Type.STRING, 
-              description: "Ex: Doc. SEI 1234567 | Pág. 45 | Parecer Técnico" 
+              description: "Formato: Doc. SEI 1234567 | Pág. 45 | [Tipo]" 
+            },
+            seiNumber: {
+              type: Type.STRING,
+              description: "Número SEI do documento (apenas dígitos)",
+            },
+            pageNumber: {
+              type: Type.INTEGER,
+              description: "Número da página no PDF",
             }
           },
           required: ["date", "type", "description", "isInterruptive", "location"]
@@ -273,8 +285,16 @@ export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: s
             description: { type: Type.STRING },
             isInterruptive: { type: Type.BOOLEAN },
             location: { 
-              type: Type.STRING, 
-              description: "Ex: Doc. SEI 1234567 | Pág. 45 | Parecer Técnico" 
+              type: Type.STRING,
+              description: "Formato: Doc. SEI 1234567 | Pág. 45 | [Tipo]"
+            },
+            seiNumber: {
+              type: Type.STRING,
+              description: "Número SEI do documento (apenas dígitos)",
+            },
+            pageNumber: {
+              type: Type.INTEGER,
+              description: "Número da página no PDF",
             }
           },
           required: ["date", "type", "description", "isInterruptive", "location"]
@@ -434,7 +454,20 @@ export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: s
     }
 
     const parsed = finalParsed;
-    
+
+    const processedEvents = Array.isArray(parsed.events) ? parsed.events.map((e: any) => ({
+      id: Date.now().toString() + Math.random(),
+      date: e.date || "",
+      type: e.type || "OUTRO_MARCO",
+      description: e.description || "Evento sem descrição",
+      isInterruptive: e.isInterruptive ?? true,
+      location: e.location || "",
+      seiNumber: e.seiNumber || "",
+      pageNumber: typeof e.pageNumber === 'number' ? e.pageNumber : undefined
+    })) : [];
+
+    const sortedEvents = sortEventsChronologically(processedEvents);
+
     return {
       processNumber: parsed.processNumber || "Não Identificado",
       debtValue: typeof parsed.debtValue === 'number' ? parsed.debtValue : 0,
@@ -464,14 +497,7 @@ export const parseProcessFromPDFText = async (pdfText: string, adminMetadata?: s
         noCGUCertification: false,
         checklist: []
       },
-      events: Array.isArray(parsed.events) ? parsed.events.map((e: any) => ({
-        id: Date.now().toString() + Math.random(),
-        date: e.date || "",
-        type: e.type || "OUTRO_MARCO",
-        description: e.description || "Evento sem descrição",
-        isInterruptive: e.isInterruptive ?? true,
-        location: e.location || ""
-      })) : []
+      events: sortedEvents
     };
 
   } catch (error: any) {

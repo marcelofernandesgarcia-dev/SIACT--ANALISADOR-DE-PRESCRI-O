@@ -24,34 +24,58 @@ const yearsBetween = (d1: Date, d2: Date): number => {
 /**
  * Ordenação Logística: Data (Cronológica) + Página (Fólio)
  */
-const sortEvents = (events: ProcessEvent[]): ProcessEvent[] => {
+/**
+ * Ordenação Cronológica e Lógica:
+ * 1. Data (Cronológica)
+ * 2. Número SEI (se disponível)
+ * 3. Número da Página (Fólio)
+ */
+export const sortEventsChronologically = (events: ProcessEvent[]): ProcessEvent[] => {
   return [...events].sort((a, b) => {
-    // 1º Critério: Data
-    const dateCompare = (a.date || '').localeCompare(b.date || '');
+    // 1º Critério: Data (Normalizada para YYYY-MM-DD para comparação confiável)
+    const normalizeDate = (d: string) => {
+      if (!d) return "9999-99-99";
+      // Se já estiver no formato ISO, retorna
+      if (d.match(/^\d{4}-\d{2}-\d{2}$/)) return d;
+      // Se estiver no formato brasileiro DD/MM/YYYY, inverte
+      const brMatch = d.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      if (brMatch) return `${brMatch[3]}-${brMatch[2]}-${brMatch[1]}`;
+      return d;
+    };
+
+    const dateA = normalizeDate(a.date);
+    const dateB = normalizeDate(b.date);
+    const dateCompare = dateA.localeCompare(dateB);
     if (dateCompare !== 0) return dateCompare;
 
-    // 2º Critério: Número da Página (extrair apenas números da string location)
-    const pageA = parseInt(a.location?.match(/\d+/)?.[0] || "0");
-    const pageB = parseInt(b.location?.match(/\d+/)?.[0] || "0");
-    return pageA - pageB;
-  });
-};
+    // 2º Critério: Número SEI (se ambos tiverem)
+    if (a.seiNumber && b.seiNumber) {
+      const seiA = parseInt(a.seiNumber.replace(/\D/g, '')) || 0;
+      const seiB = parseInt(b.seiNumber.replace(/\D/g, '')) || 0;
+      if (seiA !== seiB) return seiA - seiB;
+    }
 
-export const ordenarEventosLogicos = (eventos: ProcessEvent[]) => {
-  return [...eventos].sort((a, b) => {
-    // 1º Critério: Data Cronológica
-    const dataA = new Date(a.date).getTime();
-    const dataB = new Date(b.date).getTime();
-    if (dataA !== dataB) return dataA - dataB;
+    // 3º Critério: Número da Página
+    const pageA = a.pageNumber || 0;
+    const pageB = b.pageNumber || 0;
+    if (pageA !== pageB) return pageA - pageB;
 
-    // 2º Critério: Número da Página (extraído da string location)
-    const extrairPagina = (loc: string) => {
+    // Fallback: Tentar extrair da string location se os campos numéricos falharem
+    const extractPage = (loc: string) => {
       const match = loc.match(/Pág\.\s*(\d+)/i);
       return match ? parseInt(match[1], 10) : 0;
     };
 
-    return extrairPagina(a.location) - extrairPagina(b.location);
+    return extractPage(a.location || "") - extractPage(b.location || "");
   });
+};
+
+const sortEvents = (events: ProcessEvent[]): ProcessEvent[] => {
+  return sortEventsChronologically(events);
+};
+
+export const ordenarEventosLogicos = (eventos: ProcessEvent[]) => {
+  return sortEventsChronologically(eventos);
 };
 
 export const formatTimeGap = (d1: Date, d2: Date): string => {
@@ -307,6 +331,12 @@ export const checkBAPEligibility = (data: ProcessData, admissibility: AnalysisSt
 };
 
 export const runFullAnalysis = (data: ProcessData, adminSettings?: any): FinalAnalysis => {
+  // 0. Sort events chronologically to ensure analysis is consistent
+  const sortedData = {
+    ...data,
+    events: sortEventsChronologically(data.events)
+  };
+
   // Apply admin overrides to TCU_CONFIG if present
   const effectiveConfig = { ...TCU_CONFIG };
   if (adminSettings) {
@@ -314,10 +344,10 @@ export const runFullAnalysis = (data: ProcessData, adminSettings?: any): FinalAn
     // Add more overrides as needed
   }
 
-  const admissibility = checkAdmissibility(data, effectiveConfig);
-  const prescription = checkPrescription(data, effectiveConfig);
-  const validation = checkValidation(data, effectiveConfig);
-  const bap = checkBAPEligibility(data, admissibility, prescription, effectiveConfig);
+  const admissibility = checkAdmissibility(sortedData, effectiveConfig);
+  const prescription = checkPrescription(sortedData, effectiveConfig);
+  const validation = checkValidation(sortedData, effectiveConfig);
+  const bap = checkBAPEligibility(sortedData, admissibility, prescription, effectiveConfig);
 
   return {
     admissibility,
