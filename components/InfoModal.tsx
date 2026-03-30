@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Info, ShieldCheck, FileText, BarChart3, MessageCircle, Gavel, BookOpen, Clock, CheckCircle2, AlertTriangle, FileUp, RotateCcw, Scale, CloudUpload, Users, Lock, FileCheck, Calendar, DollarSign, Search, Hourglass, Handshake, Mail, CheckSquare, Eye, Stamp, XCircle } from 'lucide-react';
+import { X, Info, ShieldCheck, FileText, BarChart3, MessageCircle, Gavel, BookOpen, Clock, CheckCircle2, AlertTriangle, FileUp, RotateCcw, Scale, CloudUpload, Users, Lock, FileCheck, Calendar, DollarSign, Search, Hourglass, Handshake, Mail, CheckSquare, Eye, Stamp, XCircle, Activity, Zap, GitBranch, Cpu } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface InfoModalProps {
@@ -27,7 +27,10 @@ const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose, showCloseButton 
                 <Info className="w-6 h-6 text-white" />
               </div>
               <div>
-                <h2 className="text-xl font-bold text-slate-800">Informações do Sistema</h2>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-xl font-bold text-slate-800">Informações do Sistema</h2>
+                  <span className="bg-blue-100 text-blue-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-blue-200">v7.9.4</span>
+                </div>
                 <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold">Guia de Utilização | IN 98/24 & Portaria 121/25</p>
               </div>
             </div>
@@ -66,6 +69,59 @@ const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose, showCloseButton 
               </div>
             </section>
 
+            {/* Auto-Análise Técnica (SIACT-QA) */}
+            <section className="bg-slate-50 p-6 rounded-2xl border border-slate-200">
+              <div className="flex items-center justify-between mb-6">
+                <div className="flex items-center gap-2">
+                  <Activity className="w-6 h-6 text-blue-600" />
+                  <h3 className="text-lg font-bold text-slate-800">Autoanálise Técnica (SIACT-QA)</h3>
+                </div>
+                <div className="flex items-center gap-2 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                  <span className="flex h-2 w-2 rounded-full bg-emerald-500"></span>
+                  Status: Operacional
+                </div>
+              </div>
+              
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-slate-50 border-b border-slate-200">
+                    <tr>
+                      <th className="px-4 py-3 font-bold text-slate-700">Critério</th>
+                      <th className="px-4 py-3 font-bold text-slate-700">Status</th>
+                      <th className="px-4 py-3 font-bold text-slate-700">Observação Técnica</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    <tr>
+                      <td className="px-4 py-3 font-medium text-slate-800">Diferenciação de Atos</td>
+                      <td className="px-4 py-3"><span className="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded text-[10px] font-bold">EXCELENTE</span></td>
+                      <td className="px-4 py-3 text-slate-500 text-xs">Distingue atos caranguejo de atos instrutórios com alta precisão.</td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-3 font-medium text-slate-800">Precisão Cronológica</td>
+                      <td className="px-4 py-3"><span className="bg-blue-100 text-blue-700 px-2 py-0.5 rounded text-[10px] font-bold">ESTÁVEL</span></td>
+                      <td className="px-4 py-3 text-slate-500 text-xs">Ordenação multi-nível (Processo {'>'} Data {'>'} Fólio) evita saltos.</td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-3 font-medium text-slate-800">Compliance Normativo</td>
+                      <td className="px-4 py-3"><span className="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded text-[10px] font-bold">TOTAL</span></td>
+                      <td className="px-4 py-3 text-slate-500 text-xs">Totalmente alinhado com IN 98/2024 e Portaria 121/2025.</td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-3 font-medium text-slate-800">Rastreabilidade</td>
+                      <td className="px-4 py-3"><span className="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded text-[10px] font-bold">TOTAL</span></td>
+                      <td className="px-4 py-3 text-slate-500 text-xs">Eventos citam obrigatoriamente Doc. SEI, Página e Tipo.</td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-3 font-medium text-slate-800">Resiliência de Cota</td>
+                      <td className="px-4 py-3"><span className="bg-amber-100 text-amber-700 px-2 py-0.5 rounded text-[10px] font-bold">OTIMIZADO</span></td>
+                      <td className="px-4 py-3 text-slate-500 text-xs">Backoff exponencial e botão de reprocessamento implementados.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
             {/* Objective Section */}
             <section>
               <div className="flex items-center gap-2 mb-4">
@@ -86,7 +142,7 @@ const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose, showCloseButton 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
                   <h4 className="font-bold text-slate-800 mb-2 flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-blue-500" /> Extração via IA (OCR)
+                    <Zap className="w-4 h-4 text-blue-500" /> Extração via IA (OCR)
                   </h4>
                   <p className="text-sm text-slate-600">Processamento de múltiplos PDFs (digitais ou escaneados) com identificação automática de números de processo, valores, datas e marcos interruptivos.</p>
                 </div>
@@ -98,15 +154,53 @@ const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose, showCloseButton 
                 </div>
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
                   <h4 className="font-bold text-slate-800 mb-2 flex items-center gap-2">
-                    <Gavel className="w-4 h-4 text-blue-500" /> Análise de Admissibilidade
+                    <Cpu className="w-4 h-4 text-blue-500" /> Motor Determinístico
                   </h4>
-                  <p className="text-sm text-slate-600">Verificação automática de materialidade (limite de alçada) e temporalidade conforme as normas vigentes do TCU.</p>
+                  <p className="text-sm text-slate-600">Cálculos de prazos realizados via código (TypeScript) com base nos dados extraídos pela IA, garantindo precisão matemática absoluta.</p>
                 </div>
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
                   <h4 className="font-bold text-slate-800 mb-2 flex items-center gap-2">
                     <MessageCircle className="w-4 h-4 text-blue-500" /> Chat Assistente Rastreável
                   </h4>
                   <p className="text-sm text-slate-600">Interação direta com os documentos carregados. A IA informa a página, o número do documento e o número SEI de cada informação citada.</p>
+                </div>
+              </div>
+            </section>
+
+            {/* Roadmap Section */}
+            <section>
+              <div className="flex items-center gap-2 mb-6">
+                <GitBranch className="w-6 h-6 text-blue-600" />
+                <h3 className="text-lg font-bold text-slate-800">Funcionalidades em Implementação (Roadmap)</h3>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="flex items-start gap-3 p-4 bg-slate-50 rounded-xl border border-slate-100">
+                  <div className="bg-blue-100 p-2 rounded-lg text-blue-600"><Scale className="w-4 h-4" /></div>
+                  <div>
+                    <h5 className="text-xs font-bold text-slate-800 uppercase">Integração SEI API</h5>
+                    <p className="text-[10px] text-slate-500">Captura direta de processos sem necessidade de upload manual de PDFs.</p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3 p-4 bg-slate-50 rounded-xl border border-slate-100">
+                  <div className="bg-blue-100 p-2 rounded-lg text-blue-600"><Users className="w-4 h-4" /></div>
+                  <div>
+                    <h5 className="text-xs font-bold text-slate-800 uppercase">Análise de Grupo</h5>
+                    <p className="text-[10px] text-slate-500">Detecção aprimorada de interrupção de prazo para grupos de responsáveis.</p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3 p-4 bg-slate-50 rounded-xl border border-slate-100">
+                  <div className="bg-blue-100 p-2 rounded-lg text-blue-600"><DollarSign className="w-4 h-4" /></div>
+                  <div>
+                    <h5 className="text-xs font-bold text-slate-800 uppercase">Cálculo de Débito</h5>
+                    <p className="text-[10px] text-slate-500">Atualização automática de valores via IPCA-E/Selic integrados.</p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3 p-4 bg-slate-50 rounded-xl border border-slate-100">
+                  <div className="bg-blue-100 p-2 rounded-lg text-blue-600"><FileCheck className="w-4 h-4" /></div>
+                  <div>
+                    <h5 className="text-xs font-bold text-slate-800 uppercase">Minuta de Acórdão</h5>
+                    <p className="text-[10px] text-slate-500">Geração automática de proposta de decisão para o Relator.</p>
+                  </div>
                 </div>
               </div>
             </section>
