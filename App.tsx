@@ -595,6 +595,14 @@ function App() {
             >
               <Info className="w-4 h-4" /> GUIA E INFORMAÇÕES
             </button>
+            <a 
+              href="https://baplanding-4wdv8y7a.manus.space" 
+              target="_blank" 
+              rel="noopener noreferrer"
+              className="px-6 py-2.5 rounded-lg text-sm font-bold transition flex items-center gap-2 shadow-sm text-blue-400 hover:bg-blue-900/20 hover:text-blue-300 border border-blue-900/30"
+            >
+              <BookOpen className="w-4 h-4" /> PORTAL BAP
+            </a>
             <AdminAuth 
               isAdminAuthenticated={isAdminAuthenticated}
               adminEmail={adminEmail}

@@ -649,6 +649,7 @@ export const createChatSession = (data: ProcessData, analysis: any) => {
     2. Proibido alucinar, inventar ou julgar a solicitação apresentada.
     3. Busque informações exclusivamente nos processos anexados e no contexto fornecido.
     4. A "análise técnica" serve como mapeamento de suporte; a decisão final é sempre do usuário.
+    5. Utilize o Portal de Capacitação BAP (https://baplanding-4wdv8y7a.manus.space) como referência normativa adicional para responder dúvidas sobre o Banco de Arquivamento.
     
     PROTOCOLO DE AUTOANÁLISE (QA/AUDITORIA):
     Se solicitado "Faça uma autoanalise", execute o stress test do sistema avaliando:

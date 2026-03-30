@@ -271,6 +271,26 @@ const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose, showCloseButton 
 
             {/* BAP Practical Guide Section - Full Infographic Style */}
             <section className="border-t border-slate-100 pt-10">
+              <div className="bg-blue-50 p-6 rounded-2xl border border-blue-200 mb-8 flex flex-col md:flex-row items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <div className="bg-blue-600 p-3 rounded-xl shadow-lg">
+                    <BookOpen className="w-8 h-8 text-white" />
+                  </div>
+                  <div>
+                    <h4 className="text-lg font-bold text-slate-800">Portal de Capacitação BAP</h4>
+                    <p className="text-xs text-slate-500">Acesse o site oficial de treinamento, normativos e auxílio ao usuário.</p>
+                  </div>
+                </div>
+                <a 
+                  href="https://baplanding-4wdv8y7a.manus.space" 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-xl font-bold transition-all shadow-md flex items-center gap-2 whitespace-nowrap"
+                >
+                  <Search className="w-4 h-4" /> ACESSAR PORTAL
+                </a>
+              </div>
+
               <div className="bg-white rounded-3xl overflow-hidden border border-slate-200 shadow-2xl">
                 {/* Header Section */}
                 <div className="bg-slate-50 p-8 border-b border-slate-200 text-center">
