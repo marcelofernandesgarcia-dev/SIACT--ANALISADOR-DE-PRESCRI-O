@@ -321,26 +321,26 @@ const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose, showCloseButton 
                       <div className="grid grid-cols-4 gap-4">
                         <div className="text-center">
                           <div className="bg-white p-3 rounded-xl border border-slate-100 shadow-sm h-full">
-                            <p className="text-[10px] font-bold text-slate-400 mb-1">R$ 0 a 20 mil</p>
-                            <p className="text-[9px] text-slate-600 leading-tight">Arquivamento Automático pelo sistema.</p>
+                            <p className="text-[10px] font-bold text-slate-400 mb-1">R$ 0 - R$ 20.000,00</p>
+                            <p className="text-[9px] text-slate-600 leading-tight">Arquivamento imediato (sem TCE).</p>
                           </div>
                         </div>
                         <div className="text-center">
                           <div className="bg-white p-3 rounded-xl border border-blue-100 shadow-sm h-full">
-                            <p className="text-[10px] font-bold text-blue-600 mb-1">R$ 20 mil a 120 mil</p>
-                            <p className="text-[9px] text-slate-600 leading-tight">Débitos Inferiores. Consolidação por CPF/CNPJ.</p>
+                            <p className="text-[10px] font-bold text-blue-600 mb-1">R$ 20.000,01 - R$ 120.000,00</p>
+                            <p className="text-[9px] text-slate-600 leading-tight">BAP (se não houver dolo/fraude).</p>
                           </div>
                         </div>
                         <div className="text-center">
                           <div className="bg-white p-3 rounded-xl border border-emerald-100 shadow-sm h-full">
-                            <p className="text-[10px] font-bold text-emerald-600 mb-1">R$ 120 mil a 6 Milhões</p>
-                            <p className="text-[9px] text-slate-600 leading-tight">Limite de Alçada (Vira TCE) ou Elegível para BAP.</p>
+                            <p className="text-[10px] font-bold text-emerald-600 mb-1">R$ 120.000,01 - R$ 6.000.000,00</p>
+                            <p className="text-[9px] text-slate-600 leading-tight">TCE normal (ou BAP se paralisado &gt; 5 anos).</p>
                           </div>
                         </div>
                         <div className="text-center">
                           <div className="bg-white p-3 rounded-xl border border-red-100 shadow-sm h-full">
-                            <p className="text-[10px] font-bold text-red-600 mb-1">Acima de R$ 6 Milhões</p>
-                            <p className="text-[9px] text-slate-600 leading-tight">Proibido no BAP. Envio obrigatório como TCE.</p>
+                            <p className="text-[10px] font-bold text-red-600 mb-1">&gt; R$ 6.000.000,00</p>
+                            <p className="text-[9px] text-slate-600 leading-tight">TCE prioritária (nunca vai pro BAP).</p>
                           </div>
                         </div>
                       </div>
@@ -358,28 +358,28 @@ const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose, showCloseButton 
                       <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
                         <div className="flex items-center gap-2 mb-2">
                           <AlertTriangle className="w-4 h-4 text-amber-500" />
-                          <h5 className="text-xs font-bold text-slate-800">Omissão na Prestação</h5>
+                          <h5 className="text-xs font-bold text-slate-800">Omissão de prestação de contas</h5>
                         </div>
-                        <p className="text-[10px] text-slate-600"><strong>Início:</strong> Dia seguinte ao vencimento do prazo original.</p>
+                        <p className="text-[10px] text-slate-600"><strong>Início:</strong> Data limite para entrega.</p>
                       </div>
                       <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
                         <div className="flex items-center gap-2 mb-2">
                           <Clock className="w-4 h-4 text-blue-500" />
-                          <h5 className="text-xs font-bold text-slate-800">Entrega Atrasada</h5>
+                          <h5 className="text-xs font-bold text-slate-800">Atraso na prestação de contas</h5>
                         </div>
-                        <p className="text-[10px] text-slate-600"><strong>Início:</strong> Mantém-se a data original de vencimento.</p>
+                        <p className="text-[10px] text-slate-600"><strong>Início:</strong> Data da entrega com atraso.</p>
                       </div>
                       <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
                         <div className="flex items-center gap-2 mb-2">
                           <Search className="w-4 h-4 text-slate-500" />
-                          <h5 className="text-xs font-bold text-slate-800">Denúncia ou Auditoria</h5>
+                          <h5 className="text-xs font-bold text-slate-800">Denúncia/Representação</h5>
                         </div>
-                        <p className="text-[10px] text-slate-600"><strong>Início:</strong> Data em que a Administração tomou conhecimento.</p>
+                        <p className="text-[10px] text-slate-600"><strong>Início:</strong> Data do conhecimento pelo órgão.</p>
                       </div>
                       <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
                         <div className="flex items-center gap-2 mb-2">
                           <RotateCcw className="w-4 h-4 text-emerald-500" />
-                          <h5 className="text-xs font-bold text-slate-800">Irregularidade Continuada</h5>
+                          <h5 className="text-xs font-bold text-slate-800">Irregularidade contínua</h5>
                         </div>
                         <p className="text-[10px] text-slate-600"><strong>Início:</strong> Data da cessação da irregularidade.</p>
                       </div>
@@ -402,19 +402,19 @@ const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose, showCloseButton 
                       <div className="w-full md:w-2/3 space-y-3">
                         <div className="flex items-center gap-3 bg-blue-800/50 p-3 rounded-xl border border-blue-700">
                           <Clock className="w-5 h-5 text-blue-300" />
-                          <p className="text-xs">Paralisado sem movimentação relevante por <strong>mais de 5 anos</strong>?</p>
+                          <p className="text-xs">Paralisação &gt; 5 anos (Prescrição Intercorrente).</p>
                         </div>
                         <div className="flex items-center gap-3 bg-blue-800/50 p-3 rounded-xl border border-blue-700">
                           <Calendar className="w-5 h-5 text-blue-300" />
-                          <p className="text-xs">Prazo original de prestação de contas é <strong>anterior a 31/12/2024</strong>?</p>
+                          <p className="text-xs">Prazo original pré-2025.</p>
                         </div>
                         <div className="flex items-center gap-3 bg-blue-800/50 p-3 rounded-xl border border-blue-700">
                           <DollarSign className="w-5 h-5 text-blue-300" />
-                          <p className="text-xs">A materialidade (dano ou repasse) é <strong>inferior a R$ 6 Milhões</strong>?</p>
+                          <p className="text-xs">Materialidade &lt; R$ 6 milhões.</p>
                         </div>
                         <div className="flex items-center gap-3 bg-blue-800/50 p-3 rounded-xl border border-blue-700">
                           <XCircle className="w-5 h-5 text-red-400" />
-                          <p className="text-xs">O processo <strong>NÃO</strong> foi submetido à CGU para certificação?</p>
+                          <p className="text-xs">Não certificado pela CGU.</p>
                         </div>
                         <div className="mt-4 p-3 bg-emerald-500 rounded-xl text-center font-bold text-sm">
                           Se SIM para todos → Elegível para a Planilha BAP.
@@ -435,26 +435,26 @@ const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose, showCloseButton 
                       <div className="grid grid-cols-3 gap-8">
                         <div className="relative pt-4">
                           <div className="absolute -top-1.5 left-0 w-3 h-3 rounded-full bg-slate-400"></div>
-                          <p className="text-[10px] font-bold text-slate-400 mb-1">Até 11/10/2022</p>
-                          <h5 className="text-xs font-bold text-slate-800 mb-1">Isenção</h5>
-                          <p className="text-[9px] text-slate-500">Prescrições consumadas antes da Res. 344/22. Sem responsabilização.</p>
+                          <p className="text-[10px] font-bold text-slate-400 mb-1">Fatos pré-2022</p>
+                          <h5 className="text-xs font-bold text-slate-800 mb-1">Análise flexível</h5>
+                          <p className="text-[9px] text-slate-500">Jurisprudência antiga.</p>
                         </div>
                         <div className="relative pt-4">
                           <div className="absolute -top-1.5 left-0 w-3 h-3 rounded-full bg-amber-500"></div>
-                          <p className="text-[10px] font-bold text-amber-600 mb-1">Até 28/11/2025</p>
+                          <p className="text-[10px] font-bold text-amber-600 mb-1">Fatos pré-2025</p>
                           <h5 className="text-xs font-bold text-slate-800 mb-1">Transição</h5>
-                          <p className="text-[9px] text-slate-500">Servidor só é punido se comprovado Dolo ou Culpa Grave.</p>
+                          <p className="text-[9px] text-slate-500">Aplicação da Res. 344/2022.</p>
                         </div>
                         <div className="relative pt-4">
                           <div className="absolute -top-1.5 left-0 w-3 h-3 rounded-full bg-blue-600"></div>
-                          <p className="text-[10px] font-bold text-blue-600 mb-1">Após 28/11/2025</p>
+                          <p className="text-[10px] font-bold text-blue-600 mb-1">Fatos pós-2025</p>
                           <h5 className="text-xs font-bold text-slate-800 mb-1">Vigência Plena</h5>
-                          <p className="text-[9px] text-slate-500">Aplica-se a regra completa de responsabilização.</p>
+                          <p className="text-[9px] text-slate-500">Aplicação estrita da IN 98/2024.</p>
                         </div>
                       </div>
                       <div className="mt-8 p-4 bg-red-50 rounded-2xl border border-red-100">
                         <p className="text-[10px] text-red-800 leading-relaxed">
-                          <strong>Atenção ao Débito:</strong> Para que o servidor seja obrigado a pagar do próprio bolso o valor que prescreveu, o TCU exige comprovação estrita de <strong>Dolo (má-fé)</strong>, em qualquer período.
+                          <strong>Dolo (Má-fé):</strong> Essencial para responsabilização financeira pessoal do servidor. Sem dolo, apenas sanções administrativas.
                         </p>
                       </div>
                     </div>
@@ -540,30 +540,30 @@ const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose, showCloseButton 
                         <div className="grid grid-cols-3 gap-4 mb-8">
                           <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 text-center">
                             <CloudUpload className="w-6 h-6 mx-auto text-blue-600 mb-2" />
-                            <p className="text-[10px] font-bold text-slate-900 leading-tight">Cadastro via Planilha CSV</p>
+                            <p className="text-[10px] font-bold text-slate-900 leading-tight">Upload de CSV</p>
                           </div>
                           <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 text-center">
                             <Lock className="w-6 h-6 mx-auto text-blue-600 mb-2" />
-                            <p className="text-[10px] font-bold text-slate-900 leading-tight">Validação por Dupla Senha</p>
+                            <p className="text-[10px] font-bold text-slate-900 leading-tight">Validação em dupla passagem</p>
                           </div>
                           <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 text-center">
                             <CheckCircle2 className="w-6 h-6 mx-auto text-emerald-600 mb-2" />
-                            <p className="text-[10px] font-bold text-slate-900 leading-tight">Do Provisório ao Definitivo</p>
+                            <p className="text-[10px] font-bold text-slate-900 leading-tight">Arquivamento provisório -&gt; definitivo</p>
                           </div>
                         </div>
 
                         <div className="space-y-4">
                           <div className="flex gap-4 p-4 bg-slate-50 rounded-xl border border-slate-100">
                             <div className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold flex-shrink-0">1</div>
-                            <p className="text-xs text-slate-600"><strong>Cadastro via Planilha CSV:</strong> A alimentação dos dados é feita por upload de arquivo padrão no sistema e-TCE.</p>
+                            <p className="text-xs text-slate-600"><strong>Upload de CSV:</strong> A alimentação dos dados é feita por upload de arquivo padrão no sistema e-TCE.</p>
                           </div>
                           <div className="flex gap-4 p-4 bg-slate-50 rounded-xl border border-slate-100">
                             <div className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold flex-shrink-0">2</div>
-                            <p className="text-xs text-slate-600"><strong>Validação por Dupla Senha:</strong> O sistema exige o uso de duas senhas distintas para garantir a integridade do cadastro.</p>
+                            <p className="text-xs text-slate-600"><strong>Validação em dupla passagem:</strong> O sistema exige o uso de duas senhas distintas para garantir a integridade do cadastro.</p>
                           </div>
                           <div className="flex gap-4 p-4 bg-slate-50 rounded-xl border border-slate-100">
                             <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold flex-shrink-0">3</div>
-                            <p className="text-xs text-slate-600"><strong>Do Provisório ao Definitivo:</strong> Após o cadastro, o arquivamento é provisório por 3 anos, tornando-se definitivo automaticamente.</p>
+                            <p className="text-xs text-slate-600"><strong>Arquivamento provisório -&gt; definitivo:</strong> Após o cadastro, o arquivamento é provisório por 3 anos, tornando-se definitivo automaticamente.</p>
                           </div>
                         </div>
                       </div>
@@ -580,15 +580,15 @@ const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose, showCloseButton 
                             <div className="bg-emerald-50 p-4 space-y-3">
                               <div className="flex gap-3 items-start">
                                 <div className="bg-white p-1.5 rounded-lg shadow-sm"><Mail className="w-4 h-4 text-emerald-600" /></div>
-                                <p className="text-[10px] text-emerald-900">Notificações, citações e audiências</p>
+                                <p className="text-[10px] text-emerald-900">Citação/Notificação válida.</p>
                               </div>
                               <div className="flex gap-3 items-start">
                                 <div className="bg-white p-1.5 rounded-lg shadow-sm"><FileText className="w-4 h-4 text-emerald-600" /></div>
-                                <p className="text-[10px] text-emerald-900">Relatórios de fiscalização e pareceres técnicos</p>
+                                <p className="text-[10px] text-emerald-900">Decisão condenatória recorrível.</p>
                               </div>
                               <div className="flex gap-3 items-start">
                                 <div className="bg-white p-1.5 rounded-lg shadow-sm"><CheckSquare className="w-4 h-4 text-emerald-600" /></div>
-                                <p className="text-[10px] text-emerald-900">Atos inequívocos de apuração do fato</p>
+                                <p className="text-[10px] text-emerald-900">Ato inequívoco de apuração (ex: relatório de auditoria).</p>
                               </div>
                             </div>
                           </div>
@@ -596,20 +596,24 @@ const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose, showCloseButton 
                           {/* No Interruption */}
                           <div className="rounded-2xl overflow-hidden border border-red-100">
                             <div className="bg-red-600 p-3 text-white text-center text-[10px] font-bold uppercase tracking-wider">
-                              O que NÃO Interrompe (Irrelevante)
+                              O que NÃO Interrompe (Irrelevante - "Atos Caranguejo")
                             </div>
                             <div className="bg-red-50 p-4 space-y-3">
                               <div className="flex gap-3 items-start">
                                 <div className="bg-white p-1.5 rounded-lg shadow-sm"><Eye className="w-4 h-4 text-red-600" /></div>
-                                <p className="text-[10px] text-red-900">Pedidos de vista e juntada de procuração</p>
+                                <p className="text-[10px] text-red-900">Despachos de mero encaminhamento.</p>
                               </div>
                               <div className="flex gap-3 items-start">
                                 <div className="bg-white p-1.5 rounded-lg shadow-sm"><Stamp className="w-4 h-4 text-red-600" /></div>
-                                <p className="text-[10px] text-red-900">Emissão de certidões e prestação de informações</p>
+                                <p className="text-[10px] text-red-900">Pedidos de vista/cópia.</p>
                               </div>
                               <div className="flex gap-3 items-start">
                                 <div className="bg-white p-1.5 rounded-lg shadow-sm"><XCircle className="w-4 h-4 text-red-600" /></div>
-                                <p className="text-[10px] text-red-900">Atos que não interferem no curso de apuração</p>
+                                <p className="text-[10px] text-red-900">Certidões de decurso de prazo.</p>
+                              </div>
+                              <div className="flex gap-3 items-start">
+                                <div className="bg-white p-1.5 rounded-lg shadow-sm"><FileText className="w-4 h-4 text-red-600" /></div>
+                                <p className="text-[10px] text-red-900">Juntada de procuração.</p>
                               </div>
                             </div>
                           </div>

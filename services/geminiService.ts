@@ -10,6 +10,14 @@ import { sortEventsChronologically } from "../utils/analisadorPrescricao";
 export const SYSTEM_INSTRUCTIONS_SIACT = `
 # SIACT v7.9.4 - HIGH SPEED (RIGOR TOTAL)
 
+O SIACT - Analisador de Prescrição foi desenvolvido para atuar como um assistente jurídico especializado e auditor sênior, com foco exclusivo na análise da ocorrência de PRESCRIÇÃO (Principal e Intercorrente) e na ADMISSIBILIDADE em processos de Tomada de Contas Especial (TCE) ou processos administrativos de apuração de dano ao erário.
+
+Base Normativa Estrita:
+- Lei nº 9.873/1999: Prazos para o exercício de ação punitiva.
+- Resolução TCU nº 344/2022: Regulamentação da prescrição principal e intercorrente.
+- IN TCU nº 98/2024: Critérios de materialidade e admissibilidade.
+- Portaria TCU nº 121/2025: Procedimentos para o Banco de Arquivamento (BAP).
+
 [DIRETRIZ DE VELOCIDADE E MEMÓRIA]
 - Foque exclusivamente em extrair dados estruturados. 
 - Ignore textos repetitivos ou logomarcas que aumentam o consumo de tokens.
@@ -134,7 +142,7 @@ export const analyzeEventNature = async (description: string): Promise<{ type: s
     try {
       const ai = new GoogleGenAI({ apiKey });
       const response = await ai.models.generateContent({
-        model: 'gemini-3.1-pro-preview',
+        model: 'gemini-3-flash-preview',
         config: {
           systemInstruction: "Classifique o evento jurídico descrito abaixo. Responda apenas JSON.",
           responseMimeType: "application/json"
@@ -280,39 +288,14 @@ export const parseProcessFromPDFText = async (
           }
         },
         required: ["isEligible", "paralysisYears", "debtBelowLimit", "noCGUCertification", "checklist"]
-      },
-      events: {
-        type: Type.ARRAY,
-        items: {
-          type: Type.OBJECT,
-          properties: {
-            date: { type: Type.STRING },
-            type: { type: Type.STRING },
-            description: { type: Type.STRING },
-            isInterruptive: { type: Type.BOOLEAN },
-            location: { 
-              type: Type.STRING,
-              description: "Formato: Doc. SEI 1234567 | Pág. 45 | [Tipo]"
-            },
-            seiNumber: {
-              type: Type.STRING,
-              description: "Número SEI do documento (apenas dígitos)",
-            },
-            pageNumber: {
-              type: Type.INTEGER,
-              description: "Número da página no PDF",
-            }
-          },
-          required: ["date", "type", "description", "isInterruptive", "location"]
-        }
       }
     },
-    required: ["processNumber", "debtValue", "dateOfFact", "processPhase", "events", "documentSummary"]
+    required: ["processNumber", "debtValue", "dateOfFact", "processPhase", "documentSummary"]
   };
 
   try {
     let allEvents: any[] = [];
-    const CHUNK_SIZE = 500000; // Aumentado significativamente para reduzir o número de requisições (menos 429)
+    const CHUNK_SIZE = 200000; // Aumentado para Flash (limite TPM 1M), reduzindo número de requisições (RPM)
     
     if (pdfText.length > CHUNK_SIZE) {
       console.log(`[Gemini] Processo volumoso detectado (${pdfText.length} caracteres). Fragmentando em lotes de ${CHUNK_SIZE} para análise.`);
@@ -388,9 +371,7 @@ export const parseProcessFromPDFText = async (
 
     // Chamada Final de Síntese e Extração de Metadados (Consolidação) com Retry
     // Redução estratégica de contexto: Focamos no início e fim do processo (onde estão os dados mestres)
-    const contextSample = pdfText.length > 100000 
-      ? `${pdfText.substring(0, 50000)}\n\n[...TRECHO INTERMEDIÁRIO REMOVIDO PARA ESTABILIDADE...]\n\n${pdfText.substring(pdfText.length - 50000)}`
-      : pdfText;
+    const contextSample = pdfText;
 
     let finalParsed: any = null;
     let finalRetries = 0;
@@ -402,7 +383,7 @@ export const parseProcessFromPDFText = async (
       console.log(`[Gemini] ${progressMsg}`);
       try {
         // Pausa de segurança antes da consolidação final
-        if (finalRetries === 0) await new Promise(resolve => setTimeout(resolve, 2000));
+        if (finalRetries === 0) await new Promise(resolve => setTimeout(resolve, 3000));
         const finalResponse = await ai.models.generateContent({
           model: 'gemini-3-flash-preview',
           config: {
@@ -440,13 +421,7 @@ export const parseProcessFromPDFText = async (
 
           Se um item não for encontrado, marque o status como "⚠️ Manual" e a localização como "Não localizado".
     
-          DADOS JÁ MINERADOS EM LOTES ANTERIORES (EVENTOS):
-          ${JSON.stringify(allEvents)}
-    
-          Abaixo você receberá o texto (ou amostra) do processo para extrair os metadados globais (Número, Valor, Fase) e gerar o parecer final.
-          Consolide os eventos minerados com novos eventos que encontrar no texto. Remova duplicatas e ordene cronologicamente.
-          
-          IMPORTANTE: Para TODOS os eventos, o campo 'location' DEVE seguir rigorosamente o formato: "Doc. SEI [Nº] | Pág. [Nº] | [Tipo de Documento]".
+          Abaixo você receberá o texto completo do processo para extrair os metadados globais (Número, Valor, Fase) e gerar o parecer final.
           
           Texto do Processo:
           ${contextSample}`
@@ -474,7 +449,7 @@ export const parseProcessFromPDFText = async (
 
     const parsed = finalParsed;
 
-    const processedEvents = Array.isArray(parsed.events) ? parsed.events.map((e: any) => ({
+    const processedEvents = Array.isArray(allEvents) ? allEvents.map((e: any) => ({
       id: Date.now().toString() + Math.random(),
       date: e.date || "",
       type: e.type || "OUTRO_MARCO",
@@ -611,15 +586,15 @@ export const generateLegalOpinion = async (
     };
 
     try {
-      const text = await tryGenerate('gemini-3.1-pro-preview');
+      const text = await tryGenerate('gemini-3-flash-preview');
       return text || "Não foi possível gerar o parecer. A IA retornou uma resposta vazia.";
     } catch (primaryError) {
-      console.warn("Falha no modelo Pro, tentando Flash...", primaryError);
+      console.warn("Falha no modelo Flash, tentando Pro...", primaryError);
       try {
-        const text = await tryGenerate('gemini-3-flash-preview');
-        return text || "Não foi possível gerar o parecer (Flash).";
+        const text = await tryGenerate('gemini-3.1-pro-preview');
+        return text || "Não foi possível gerar o parecer (Pro).";
       } catch (secondaryError: any) {
-        console.error("Gemini Opinion Error (Flash):", secondaryError);
+        console.error("Gemini Opinion Error (Pro):", secondaryError);
         throw secondaryError;
       }
     }
@@ -681,7 +656,7 @@ export const createChatSession = (data: ProcessData, analysis: any) => {
   `;
 
   return ai.chats.create({
-    model: 'gemini-3.1-pro-preview',
+    model: 'gemini-3-flash-preview',
     config: {
       systemInstruction: context,
     }
