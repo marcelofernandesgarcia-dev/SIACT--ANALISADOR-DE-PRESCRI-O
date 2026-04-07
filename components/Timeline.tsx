@@ -2,13 +2,14 @@ import React from 'react';
 import { ProcessEvent, EventType } from '../types';
 import { EVENT_LABELS, TCU_CONFIG } from '../constants';
 import { formatTimeGap, sortEventsForTimeline } from '../utils/analisadorPrescricao';
-import { AlertCircle, FileText, Gavel, Mail, Archive, Clock, AlertTriangle } from 'lucide-react';
+import { AlertCircle, FileText, Gavel, Mail, Archive, Clock, AlertTriangle, Copy, ExternalLink } from 'lucide-react';
 
 interface TimelineProps {
   events: ProcessEvent[];
   factDate: string;
   prescriptionStartDate?: string;
   processNumber?: string;
+  onCopyRef?: (ref: string) => void;
 }
 
 const getIcon = (type: EventType) => {
@@ -79,7 +80,7 @@ const TimelineGap: React.FC<{ startDate: string; endDate: string }> = ({ startDa
   );
 };
 
-const Timeline: React.FC<TimelineProps> = ({ events, factDate, prescriptionStartDate, processNumber }) => {
+const Timeline: React.FC<TimelineProps> = ({ events, factDate, prescriptionStartDate, processNumber, onCopyRef }) => {
   // Combine fact and events, sort by date
   const startPoint = prescriptionStartDate || factDate;
   const allItems = sortEventsForTimeline([
@@ -94,53 +95,77 @@ const Timeline: React.FC<TimelineProps> = ({ events, factDate, prescriptionStart
     ...events
   ]);
 
+  const handleCopy = (ref: string) => {
+    navigator.clipboard.writeText(ref);
+    if (onCopyRef) onCopyRef(ref);
+  };
+
   return (
     <div className="relative border-l-2 border-slate-200 ml-4 space-y-2 py-4">
-      {allItems.map((event, idx) => (
-        <React.Fragment key={idx}>
-          <div className="relative pl-8 group">
-            {/* Dot on line */}
-            <div className={`absolute -left-[9px] top-1 w-4 h-4 rounded-full border-2 border-white ${event.isInterruptive ? 'bg-blue-600' : 'bg-gray-300'}`} />
-            
-            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between bg-white p-4 rounded-lg shadow-sm border border-slate-100 hover:shadow-md transition-all">
-              <div className="flex-1">
-                <div className="flex items-center gap-2 mb-1">
-                  {getIcon(event.type)}
-                  <span className={`text-xs font-bold uppercase tracking-wider ${event.isInterruptive ? 'text-blue-700' : 'text-gray-500'}`}>
-                    {EVENT_LABELS[event.type] || event.type}
-                  </span>
-                  {!event.isInterruptive && (
-                    <span className="text-[10px] bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">Não Interrompe</span>
-                  )}
+      {allItems.map((event, idx) => {
+        const refText = event.location || (event.seiNumber || event.pageNumber !== undefined ? 
+          `${event.seiNumber ? `Doc. SEI ${event.seiNumber} | ` : ''}${event.pageNumber !== undefined ? `Pág. ${event.pageNumber}` : ''}` : 
+          "Localização não identificada");
+
+        return (
+          <React.Fragment key={idx}>
+            <div className="relative pl-8 group">
+              {/* Dot on line */}
+              <div className={`absolute -left-[9px] top-1 w-4 h-4 rounded-full border-2 border-white ${event.isInterruptive ? 'bg-blue-600' : 'bg-gray-300'}`} />
+              
+              <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between bg-white p-4 rounded-lg shadow-sm border border-slate-100 hover:shadow-md transition-all group/card">
+                <div className="flex-1">
+                  <div className="flex items-center gap-2 mb-1">
+                    {getIcon(event.type)}
+                    <span className={`text-xs font-bold uppercase tracking-wider ${event.isInterruptive ? 'text-blue-700' : 'text-gray-500'}`}>
+                      {EVENT_LABELS[event.type] || event.type}
+                    </span>
+                    {!event.isInterruptive && (
+                      <span className="text-[10px] bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">Não Interrompe</span>
+                    )}
+                  </div>
+                  <p className="text-sm text-slate-800 font-medium break-words">{event.description}</p>
+                  
+                  <div className="mt-2 p-1.5 bg-blue-50 border-l-2 border-blue-400 rounded text-[10px] font-mono flex justify-between items-center">
+                    <div className="flex-1">
+                      <span className="text-blue-800 font-bold uppercase block mb-0.5">Ref. Auditoria:</span>
+                      <span className="text-blue-700 leading-tight">{refText}</span>
+                    </div>
+                    <div className="flex gap-1 opacity-0 group-hover/card:opacity-100 transition-opacity">
+                      <button 
+                        onClick={() => handleCopy(refText)}
+                        className="p-1 hover:bg-blue-100 rounded text-blue-600 transition"
+                        title="Copiar Referência"
+                      >
+                        <Copy className="w-3 h-3" />
+                      </button>
+                      <button 
+                        className="p-1 hover:bg-blue-100 rounded text-blue-600 transition"
+                        title="Ver no PDF (Simulado)"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <p className="text-sm text-slate-800 font-medium break-words">{event.description}</p>
-                
-                <div className="mt-2 p-1.5 bg-blue-50 border-l-2 border-blue-400 rounded text-[10px] font-mono">
-                  <span className="text-blue-800 font-bold uppercase block mb-0.5">Ref. Auditoria:</span>
-                  <span className="text-blue-700 leading-tight">
-                    {event.location || (event.seiNumber || event.pageNumber !== undefined ? 
-                      `${event.seiNumber ? `Doc. SEI ${event.seiNumber} | ` : ''}${event.pageNumber !== undefined ? `Pág. ${event.pageNumber}` : ''}` : 
-                      "Localização não identificada no PDF")}
-                  </span>
+                <div className="mt-2 sm:mt-0 text-right">
+                  <span className="date-label text-sm font-mono text-slate-500">{new Date(event.date + 'T00:00:00').toLocaleDateString('pt-BR')}</span>
                 </div>
-              </div>
-              <div className="mt-2 sm:mt-0 text-right">
-                <span className="date-label text-sm font-mono text-slate-500">{new Date(event.date + 'T00:00:00').toLocaleDateString('pt-BR')}</span>
               </div>
             </div>
-          </div>
 
-          {/* Gap Indicator */}
-          {idx < allItems.length - 1 && (
-            <TimelineGap startDate={event.date} endDate={allItems[idx+1].date} />
-          )}
-          
-          {/* Last Gap to Now */}
-          {idx === allItems.length - 1 && (
-             <TimelineGap startDate={event.date} endDate={new Date().toISOString().split('T')[0]} />
-          )}
-        </React.Fragment>
-      ))}
+            {/* Gap Indicator */}
+            {idx < allItems.length - 1 && (
+              <TimelineGap startDate={event.date} endDate={allItems[idx+1].date} />
+            )}
+            
+            {/* Last Gap to Now */}
+            {idx === allItems.length - 1 && (
+               <TimelineGap startDate={event.date} endDate={new Date().toISOString().split('T')[0]} />
+            )}
+          </React.Fragment>
+        );
+      })}
       
       {allItems.length === 0 && (
         <div className="pl-8 text-gray-400 italic">Nenhum evento registrado.</div>

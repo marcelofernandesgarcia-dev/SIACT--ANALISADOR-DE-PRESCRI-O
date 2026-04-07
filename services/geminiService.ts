@@ -4,11 +4,12 @@
  */
 
 import { GoogleGenAI, Chat, Type } from "@google/genai";
+import { SYSTEM_VERSION } from "../constants";
 import { ProcessData, AnalysisStepResult, EventType, ProcessEvent, PDFMetadata } from "../types";
 import { sortEventsChronologically } from "../utils/analisadorPrescricao";
 
 export const SYSTEM_INSTRUCTIONS_SIACT = `
-# SIACT v7.9.4 - HIGH SPEED (RIGOR TOTAL)
+# SIACT ${SYSTEM_VERSION} - HIGH SPEED (RIGOR TOTAL)
 
 O SIACT - Analisador de Prescrição foi desenvolvido para atuar como um assistente jurídico especializado e auditor sênior, com foco exclusivo na análise da ocorrência de PRESCRIÇÃO (Principal e Intercorrente) e na ADMISSIBILIDADE em processos de Tomada de Contas Especial (TCE) ou processos administrativos de apuração de dano ao erário.
 
@@ -33,7 +34,7 @@ Base Normativa Estrita:
 - MERO EXPEDIENTE: Vistas e certidões NÃO interrompem a prescrição (FAQ TCU 2026).
 
 [SELO DE TRANSPARÊNCIA]
-"🤖 DOCUMENTO ELABORADO POR IA (SIACT v7.9.4). Dados e fólios extraídos conforme ordem lógica e cronológica dos autos."
+"🤖 DOCUMENTO ELABORADO POR IA (SIACT " + SYSTEM_VERSION + "). Dados e fólios extraídos conforme ordem lógica e cronológica dos autos."
 `;
 
 /**
@@ -52,7 +53,7 @@ export const getAlertaPrazo = (meses: number) => {
 export const prepararDownloadParecer = (processo: string) => {
   return {
     fileName: `Parecer_SIACT_${processo.replace(/[/.-]/g, '_')}.docx`,
-    config: "Higiene documental v7.9.4 - Padrão MRPR"
+    config: "Higiene documental " + SYSTEM_VERSION + " - Padrão MRPR"
   };
 };
 
@@ -60,7 +61,7 @@ export const prepararDownloadParecer = (processo: string) => {
  * Função de Validação Avançada com base nos novos manuais
  */
 export const validarComBaseNoBAP = (dados: any) => {
-  console.log("SIACT v7.9.4: Aplicando filtros de elegibilidade conforme FAQ v2026.02 e DN 217/2025.");
+  console.log("SIACT " + SYSTEM_VERSION + ": Aplicando filtros de elegibilidade conforme FAQ v2026.02 e DN 217/2025.");
   return true;
 };
 
@@ -99,7 +100,7 @@ export const analisarComIA = async (texto: string) => {
   const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
   if (!apiKey) throw new Error("API Key não configurada.");
 
-  console.log("SIACT v7.9.4: Auditoria iniciada com suporte multi-upload e paralelismo.");
+  console.log("SIACT " + SYSTEM_VERSION + ": Auditoria iniciada com suporte multi-upload e paralelismo.");
   
   const ai = new GoogleGenAI({ apiKey });
   let retries = 0;
@@ -394,19 +395,19 @@ export const parseProcessFromPDFText = async (
           contents: `[CONSOLIDAR] Analise o seguinte texto extraído de um processo administrativo e extraia os dados estruturados conforme o esquema. 
           
           IMPORTANTE PARA BAP (Portaria 121/2025):
-          Extraia os 12 itens do Art. 30 para o checklist:
-          I. UG (Unidade Gestora)
-          II. Beneficiário (Nome/CPF/CNPJ)
-          III. Responsáveis (Nome/CPF/CNPJ)
-          IV. Datas e Valor Original do Débito
-          V. Registro no Siconv/Siafi (Nº Convênio/Termo)
-          VI. Hiatos de Paralisação Identificados
-          VII. Nº Processo no Órgão de Origem
-          VIII. Nº TCE (se houver)
-          IX. Nº 1ª OB (Ordem Bancária)
-          X. Estágio Processual Atual
-          XI. Data do Prazo Original para Prestação de Contas
-          XII. Ato da Autoridade que determinou a instauração/arquivamento
+          Extraia os 12 itens do Art. 30 para o checklist com MÁXIMA PRECISÃO:
+          I. UG (Unidade Gestora) - Identifique o nome do órgão/entidade.
+          II. Beneficiário (Nome/CPF/CNPJ) - Identifique quem recebeu o recurso.
+          III. Responsáveis (Nome/CPF/CNPJ) - Identifique os gestores arrolados.
+          IV. Datas e Valor Original do Débito - Extraia o valor histórico e a data do fato.
+          V. Registro no Siconv/Siafi (Nº Convênio/Termo) - Busque o número do ajuste.
+          VI. Hiatos de Paralisação Identificados - Liste períodos sem movimentação > 3 anos.
+          VII. Nº Processo no Órgão de Origem - O número do processo administrativo.
+          VIII. Nº TCE (se houver) - O número da Tomada de Contas Especial.
+          IX. Nº 1ª OB (Ordem Bancária) - Identifique o número da primeira liberação de recurso.
+          X. Estágio Processual Atual - Descreva a fase (ex: Instrução, Relatório Final).
+          XI. Data do Prazo Original para Prestação de Contas - A data limite para prestar contas.
+          XII. Ato da Autoridade que determinou a instauração/arquivamento - Identifique o despacho ou portaria.
 
           DETALHAMENTO TCE:
           - Se isTCE for verdadeiro, você DEVE extrair obrigatoriamente:
@@ -538,7 +539,7 @@ export const generateLegalOpinion = async (
 
       TAREFA: Gere o PARECER TÉCNICO DE ANÁLISE DE PRESCRIÇÃO seguindo rigorosamente o Manual de Redação da Presidência da República (MRPR).
       
-      ESTRUTURA OBRIGATÓRIA (v7.9.4):
+      ESTRUTURA OBRIGATÓRIA (" + SYSTEM_VERSION + "):
       - CABEÇALHO: "PARECER TÉCNICO DE ANÁLISE DE PRESCRIÇÃO" seguido de Local e Data.
       - VOCATIVO: "Senhor(a) Auditor(a)," ou "Aos interessados,".
       - I. INTRODUÇÃO: Breve histórico do processo e objeto da análise. Mencione o número do processo ${data.processNumber}.
@@ -550,7 +551,7 @@ export const generateLegalOpinion = async (
       - Se o valor do débito for inferior a R$ 120.000,00, mas a TCE já foi certificada pela CGU (hasCGUCertification: true), a justificativa de REJEIÇÃO deve ser explícita quanto ao impedimento do rito de arquivamento por materialidade, conforme IN 98/2024.
 
       Selo de Auditoria Final (OBRIGATÓRIO):
-      "🤖 DOCUMENTO ELABORADO POR INTELIGÊNCIA ARTIFICIAL (SIACT v7.9.4). A fidedignidade dos dados técnicos, números SEI e fólios citados deve ser conferida pelo servidor responsável conforme a ordem lógica e cronológica dos autos."
+      "🤖 DOCUMENTO ELABORADO POR INTELIGÊNCIA ARTIFICIAL (SIACT " + SYSTEM_VERSION + "). A fidedignidade dos dados técnicos, números SEI e fólios citados deve ser conferida pelo servidor responsável conforme a ordem lógica e cronológica dos autos."
 
       ORIENTAÇÕES ADICIONAIS:
       - Use Markdown para negritos.

@@ -5,7 +5,7 @@ import { motion } from 'motion/react';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import { ProcessData, ProcessEvent, EventType, FinalAnalysis, PDFMetadata } from './types';
-import { EVENT_LABELS } from './constants';
+import { SYSTEM_VERSION, EVENT_LABELS } from './constants';
 import { runFullAnalysis, sortEventsChronologically } from './utils/analisadorPrescricao';
 import { analyzeEventNature, generateLegalOpinion, parseProcessFromPDFText, handleMultiFileUpload, prepararDownloadParecer } from './services/geminiService';
 import { downloadFile, generateTXT, generateHTMLDoc } from './utils/exportHelpers';
@@ -24,13 +24,18 @@ import { FileTextOutlined, FileWordOutlined, FilePdfOutlined } from '@ant-design
 const { Text } = Typography;
 const Card = AntdCard as any;
 
-const OCRLog = ({ errors }: { errors: { page: number }[] }) => (
+const OCRLog = ({ errors }: { errors: { page: number; confidence?: number }[] }) => (
   <Card title="Log de Qualidade OCR" size="small" style={{ marginTop: 20, opacity: 0.8 }}>
-    {errors.map((err, index) => (
-      <Text type="secondary" key={index} block className="break-words">
-        • Página {err.page}: Nitidez baixa. Dados extraídos com 75% de confiança.
-      </Text>
-    ))}
+    {errors.length === 0 ? (
+      <Text type="secondary" italic>Nenhuma inconsistência de OCR detectada.</Text>
+    ) : (
+      errors.map((err, index) => (
+        <Text type={err.confidence && err.confidence < 60 ? "danger" : "secondary"} key={index} block className="break-words">
+          • Página {err.page}: {err.confidence ? `Confiança ${err.confidence}%` : 'Nitidez baixa'}. 
+          {err.confidence && err.confidence < 60 ? " Recomenda-se conferência manual." : " Dados extraídos com sucesso."}
+        </Text>
+      ))
+    )}
   </Card>
 );
 
@@ -106,9 +111,14 @@ function App() {
   useEffect(() => {
     if (notification) {
       if (notificationTimeoutRef.current) clearTimeout(notificationTimeoutRef.current);
+      
+      // Cálculo dinâmico: 4s base + 1s para cada 100 caracteres (mínimo 5s, máximo 20s)
+      const messageLength = notification.message.length;
+      const displayTime = Math.min(Math.max(4000 + (messageLength / 100) * 1000, 5000), 20000);
+      
       notificationTimeoutRef.current = setTimeout(() => {
         setNotification(null);
-      }, 8000); // 8 seconds
+      }, displayTime);
     }
     return () => {
       if (notificationTimeoutRef.current) clearTimeout(notificationTimeoutRef.current);
@@ -313,10 +323,8 @@ function App() {
         setNotification({ message: msg, type: 'info' });
       });
 
-      // Limpeza da string gigante imediatamente após o uso da IA para liberar RAM
-      // Mantemos apenas se o usuário precisar retentar, mas para segurança de memória, limpamos se for sucesso
-      combinedTextRef.current = ""; 
-      setHasTextForRetry(false);
+      // Mantemos o texto para reprocessamento caso o usuário queira ajustar algo sem re-upload
+      setHasTextForRetry(true);
       
       setData(prev => ({
         ...prev,
@@ -550,7 +558,7 @@ function App() {
             <ShieldCheck className="w-8 h-8 text-blue-400" />
             <div>
               <h1 className="text-xl font-bold tracking-tight">SIACT <span className="font-light text-slate-400">| Analisador de Prescrição</span></h1>
-              <p className="text-[10px] text-slate-500">v7.9.4 - HIGH SPEED</p>
+              <p className="text-[10px] text-slate-500">{SYSTEM_VERSION} - HIGH SPEED</p>
               <div className="flex flex-col gap-y-0.5 mt-1">
                 <p className="text-[9px] text-slate-400 flex items-center gap-1"><span className="w-1 h-1 bg-blue-500 rounded-full"></span> <strong className="text-slate-300">Lei nº 9.873/1999:</strong> Prazos para o exercício de ação punitiva.</p>
                 <p className="text-[9px] text-slate-400 flex items-center gap-1"><span className="w-1 h-1 bg-blue-500 rounded-full"></span> <strong className="text-slate-300">Res. TCU nº 344/2022:</strong> Regulamentação da prescrição principal e intercorrente.</p>
@@ -1013,6 +1021,7 @@ function App() {
                       factDate={data.dateOfFact || (data.events.length > 0 ? data.events[0].date : '')} 
                       prescriptionStartDate={data.prescriptionStartDate}
                       processNumber={data.processNumber}
+                      onCopyRef={(ref) => setNotification({ message: `Referência copiada: ${ref}`, type: 'success' })}
                     />
                   </div>
                 ) : (

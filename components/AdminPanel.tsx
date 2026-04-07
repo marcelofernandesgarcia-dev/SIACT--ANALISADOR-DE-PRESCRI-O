@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, ShieldCheck, Activity, History, Database, Save, RefreshCw, AlertTriangle, CheckCircle2, Plus, LogOut } from 'lucide-react';
+import { SYSTEM_VERSION } from '../constants';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Card as AntdCard, Row, Col, Statistic, Tag, List, Typography } from 'antd';
 import { CheckCircleOutlined, WarningOutlined } from '@ant-design/icons';
@@ -130,7 +131,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
               {activeTab === 'audit' && (
                 <div className="space-y-6">
                   <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                    <Activity className="w-5 h-5 text-amber-500" /> Dashboard de Auditoria BAP (v7.9.4)
+                    <Activity className="w-5 h-5 text-amber-500" /> Dashboard de Auditoria BAP ({SYSTEM_VERSION})
                   </h3>
                   
                   {analysisResult ? (
