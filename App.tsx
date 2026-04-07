@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useGoogleLogin, googleLogout, GoogleOAuthProvider } from '@react-oauth/google';
-import { ShieldCheck, Plus, Brain, Download, RotateCcw, RefreshCw, AlertTriangle, FileUp, Loader2, FileText, MessageCircle, BarChart3, CheckCircle2, Clock, Info, Scale, Save, X, Printer, BookOpen, UserCheck } from 'lucide-react';
+import { ShieldCheck, Plus, Brain, Download, RotateCcw, RefreshCw, AlertTriangle, FileUp, Loader2, FileText, MessageCircle, BarChart3, CheckCircle2, Clock, Info, Scale, Save, X, Printer, BookOpen, UserCheck, LayoutDashboard } from 'lucide-react';
 import { motion } from 'motion/react';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
@@ -18,6 +18,10 @@ import ChatInterface from './components/ChatInterface';
 import InfoModal from './components/InfoModal';
 import BAPGuideCard from './components/BAPGuideCard';
 import AdminPanel from './components/AdminPanel';
+import ProcessDashboard from './components/ProcessDashboard';
+import PdfViewer from './components/PdfViewer';
+import { generateSuggestedQuestions } from './services/geminiService';
+import { DashboardProcess } from './types';
 
 import { Card as AntdCard, Typography, Button } from 'antd';
 import { FileTextOutlined, FileWordOutlined, FilePdfOutlined } from '@ant-design/icons';
@@ -62,9 +66,15 @@ const INITIAL_DATA: ProcessData = {
 };
 
 function App() {
-  const [activeTab, setActiveTab] = useState<'analysis' | 'chat'>('analysis');
+  const [activeTab, setActiveTab] = useState<'analysis' | 'chat' | 'dashboard'>('analysis');
   const [isInfoModalOpen, setIsInfoModalOpen] = useState(true);
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
+  const [isPdfViewerOpen, setIsPdfViewerOpen] = useState(false);
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
+  const [dashboardProcesses, setDashboardProcesses] = useState<DashboardProcess[]>(() => {
+    const saved = localStorage.getItem('siact_dashboard_processes');
+    return saved ? JSON.parse(saved) : [];
+  });
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
   const [adminEmail, setAdminEmail] = useState('');
@@ -142,7 +152,8 @@ function App() {
         const result = runFullAnalysis(data, adminSettings);
         setAnalysis(prev => ({
           ...result,
-          aiParecer: prev?.aiParecer // Keep AI text if exists
+          aiParecer: prev?.aiParecer, // Keep AI text if exists
+          suggestedQuestions: data.suggestedQuestions || prev?.suggestedQuestions // Keep questions
         }));
       }
     }, 500); // Aguarda 500ms de inatividade para analisar
@@ -247,6 +258,8 @@ function App() {
       return;
     }
 
+    setUploadedFile(files[0]);
+
     if (!process.env.API_KEY && !process.env.GEMINI_API_KEY) {
       setNotification({ message: "Erro de Configuração: API Key não detectada.", type: 'error' });
       return;
@@ -323,14 +336,34 @@ function App() {
         setNotification({ message: msg, type: 'info' });
       });
 
+      // IA Generativa de Quesitos
+      const fullAnalysis = runFullAnalysis(parsedData as any, adminMetadata);
+      const questions = await generateSuggestedQuestions(parsedData as any, fullAnalysis);
+
       // Mantemos o texto para reprocessamento caso o usuário queira ajustar algo sem re-upload
       setHasTextForRetry(true);
       
       setData(prev => ({
         ...prev,
         ...parsedData,
-        pdfMetadata: combinedMetadataRef.current
+        pdfMetadata: combinedMetadataRef.current,
+        suggestedQuestions: questions
       }));
+
+      // Salvar no Dashboard
+      const newProcess: DashboardProcess = {
+        id: Date.now().toString(),
+        processNumber: parsedData.processNumber || 'N/A',
+        status: fullAnalysis.prescription.status,
+        debtValue: parsedData.debtValue || 0,
+        lastUpdate: new Date().toISOString(),
+        prescriptionRisk: fullAnalysis.prescription.status === 'PRESCRIBED' ? 'high' : 'low'
+      };
+      setDashboardProcesses(prev => {
+        const updated = [newProcess, ...prev].slice(0, 50); // Limite de 50
+        localStorage.setItem('siact_dashboard_processes', JSON.stringify(updated));
+        return updated;
+      });
       
       setNotification({ message: "Análise concluída com sucesso!", type: 'success' });
     } catch (error: any) {
@@ -570,6 +603,12 @@ function App() {
           
             <nav className="flex gap-2 bg-slate-800/50 p-1 rounded-xl border border-slate-700">
               <button 
+                onClick={() => setActiveTab('dashboard')}
+                className={`px-6 py-2.5 rounded-lg text-sm font-bold transition flex items-center gap-2 shadow-sm ${activeTab === 'dashboard' ? 'bg-blue-600 text-white ring-2 ring-blue-400/20' : 'text-slate-300 hover:bg-slate-700 hover:text-white'}`}
+              >
+                <LayoutDashboard className="w-4 h-4" /> Frota
+              </button>
+              <button 
                 onClick={() => setActiveTab('analysis')}
               className={`px-6 py-2.5 rounded-lg text-sm font-bold transition flex items-center gap-2 shadow-sm ${activeTab === 'analysis' ? 'bg-blue-600 text-white ring-2 ring-blue-400/20' : 'text-slate-300 hover:bg-slate-700 hover:text-white'}`}
             >
@@ -674,8 +713,24 @@ function App() {
       )}
 
       <main className="w-full">
-        
-        {activeTab === 'chat' ? (
+        <PdfViewer 
+          file={uploadedFile} 
+          isOpen={isPdfViewerOpen} 
+          onClose={() => setIsPdfViewerOpen(false)} 
+        />
+
+        {activeTab === 'dashboard' ? (
+          <div className="max-w-7xl mx-auto w-full px-4 py-8">
+            <ProcessDashboard 
+              processes={dashboardProcesses} 
+              onSelectProcess={(id) => {
+                const p = dashboardProcesses.find(x => x.id === id);
+                if (p) setNotification({ message: `Processo ${p.processNumber} selecionado.`, type: 'info' });
+                setActiveTab('analysis');
+              }} 
+            />
+          </div>
+        ) : activeTab === 'chat' ? (
           <div className="max-w-4xl mx-auto w-full px-4 py-8">
              <ChatInterface data={data} analysis={analysis} />
           </div>
@@ -999,6 +1054,15 @@ function App() {
                 <div className="flex justify-between items-center mb-6 border-b pb-2">
                   <h2 className="text-lg font-semibold text-slate-800">Linha do Tempo</h2>
                   <div className="flex items-center gap-2">
+                    {uploadedFile && (
+                      <button 
+                        onClick={() => setIsPdfViewerOpen(true)}
+                        className="text-xs bg-blue-50 text-blue-600 px-2 py-1 rounded hover:bg-blue-100 transition flex items-center gap-1 font-bold border border-blue-200"
+                        title="Visualizar PDF Original"
+                      >
+                        <FilePdfOutlined className="w-3 h-3" /> VER PDF
+                      </button>
+                    )}
                     {data.events.length > 0 && (
                       <button 
                         onClick={generateTimelinePDF}
@@ -1103,7 +1167,11 @@ function App() {
                     />
                     {analysis.admissibility.passed && (
                       <>
-                        <AnalysisResultCard title="2. Prescrição" result={analysis.prescription} />
+                        <AnalysisResultCard 
+                          title="2. Prescrição" 
+                          result={analysis.prescription} 
+                          suggestedQuestions={analysis.suggestedQuestions}
+                        />
                         {analysis.validation && <AnalysisResultCard title="3. Análise e Validação" result={analysis.validation} />}
                         <AnalysisResultCard title="4. BAP (Baixo Valor)" result={analysis.bapEligibility} />
                         

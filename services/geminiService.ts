@@ -607,6 +607,45 @@ export const generateLegalOpinion = async (
   }
 };
 
+export const generateSuggestedQuestions = async (data: ProcessData, analysis: any): Promise<string[]> => {
+  const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
+  if (!apiKey) return ["Erro: Chave de API não encontrada."];
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const prompt = `
+      DADOS DO PROCESSO:
+      - Processo: ${data.processNumber}
+      - Valor: R$ ${data.debtValue.toLocaleString('pt-BR')}
+      - Hiatos Identificados: ${analysis.prescription.details.join(' | ')}
+      - Eventos: ${data.events.map(e => `${e.date}: ${e.description}`).join('; ')}
+
+      TAREFA: Com base nos hiatos de prescrição e na complexidade do processo, sugira 5 QUESITOS TÉCNICOS para uma eventual perícia ou manifestação da unidade técnica.
+      Os quesitos devem focar em:
+      1. Nexo de causalidade entre o hiato e a inércia administrativa.
+      2. Validação de marcos interruptivos duvidosos.
+      3. Impacto da demora na produção de provas.
+      
+      Responda apenas com um array JSON de strings.
+      Exemplo: ["Quesito 1...", "Quesito 2..."]
+    `;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-3-flash-preview',
+      config: {
+        systemInstruction: SYSTEM_INSTRUCTIONS_SIACT,
+        responseMimeType: "application/json"
+      },
+      contents: prompt
+    });
+
+    return JSON.parse(response.text);
+  } catch (error) {
+    console.error("Error generating questions:", error);
+    return ["Falha ao gerar quesitos automáticos."];
+  }
+};
+
 export const createChatSession = (data: ProcessData, analysis: any) => {
   const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
   if (!apiKey) throw new Error("API Key missing");

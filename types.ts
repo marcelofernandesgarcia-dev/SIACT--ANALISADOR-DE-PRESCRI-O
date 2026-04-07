@@ -71,6 +71,7 @@ export interface ProcessData {
   humanSuggestions?: string[]; // Sugestões de conferência manual
   documentSummary?: string; // Resumo da contagem de páginas/documentos conforme prompt mestre
   bapData?: BAPData; // Novo campo para Portaria 121/2025
+  suggestedQuestions?: string[]; // IA Generativa de Quesitos
 }
 
 export enum AnalysisStatus {
@@ -95,6 +96,16 @@ export interface FinalAnalysis {
   validation?: AnalysisStepResult; // New section
   bapEligibility: AnalysisStepResult;
   aiParecer?: string;
+  suggestedQuestions?: string[]; // IA Generativa de Quesitos
+}
+
+export interface DashboardProcess {
+  id: string;
+  processNumber: string;
+  status: string;
+  debtValue: number;
+  lastUpdate: string;
+  prescriptionRisk: 'low' | 'medium' | 'high';
 }
 
 export interface ChatMessage {

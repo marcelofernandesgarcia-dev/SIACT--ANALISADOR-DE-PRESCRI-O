@@ -1,5 +1,5 @@
 {
-  "name": "SIACT - Analisador de Prescrição v7.9.4",
-  "description": "SIACT v7.9.4 - HIGH SPEED (RIGOR TOTAL). Sistema Inteligente de Análise e Controle de Tomadas de Contas. Integra OCR Profundo, Cache Local e Módulo BAP Manager (Portaria TCU 121/2025).",
+  "name": "SIACT - Analisador de Prescrição v7.9.5",
+  "description": "SIACT v7.9.5 - HIGH SPEED. Sistema de Auditoria com OCR Profundo, BAP Manager, Visualizador de PDF Integrado, Painel de Frota de Processos e IA Generativa de Quesitos Técnicos.",
   "requestFramePermissions": []
 }

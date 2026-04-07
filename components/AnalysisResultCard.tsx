@@ -1,6 +1,6 @@
 import React from 'react';
 import { AnalysisStepResult, AnalysisStatus } from '../types';
-import { CheckCircle, XCircle, AlertTriangle, FolderOpen } from 'lucide-react';
+import { CheckCircle, XCircle, AlertTriangle, FolderOpen, HelpCircle } from 'lucide-react';
 
 interface Props {
   result: AnalysisStepResult;
@@ -11,9 +11,10 @@ interface Props {
     tceLocation?: string;
     processNumber?: string;
   };
+  suggestedQuestions?: string[];
 }
 
-const AnalysisResultCard: React.FC<Props> = ({ result, title, tceData }) => {
+const AnalysisResultCard: React.FC<Props> = ({ result, title, tceData, suggestedQuestions }) => {
   const isBAP = title.toUpperCase().includes("BAP");
   const isAdmissibility = title.toUpperCase().includes("ADMISSIBILIDADE");
   const needsManual = result.details.some(d => 
@@ -119,6 +120,22 @@ const AnalysisResultCard: React.FC<Props> = ({ result, title, tceData }) => {
           </div>
         )}
       </div>
+
+      {suggestedQuestions && suggestedQuestions.length > 0 && (
+        <div className="mt-4 pt-4 border-t border-black/10">
+          <div className="flex items-center gap-2 text-sm font-bold mb-3 text-blue-800">
+            <HelpCircle className="w-4 h-4" />
+            <span>IA Generativa: Quesitos Sugeridos</span>
+          </div>
+          <div className="space-y-2">
+            {suggestedQuestions.map((q, i) => (
+              <div key={i} className="p-2 bg-blue-100/50 rounded border border-blue-200 text-[11px] text-blue-900 italic">
+                {i + 1}. {q}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
