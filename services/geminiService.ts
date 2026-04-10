@@ -372,7 +372,13 @@ export const parseProcessFromPDFText = async (
 
     // Chamada Final de Síntese e Extração de Metadados (Consolidação) com Retry
     // Redução estratégica de contexto: Focamos no início e fim do processo (onde estão os dados mestres)
-    const contextSample = pdfText;
+    // E passamos os eventos já minerados para não sobrecarregar a IA com o texto bruto repetido.
+    const sampleSize = 40000;
+    const contextSample = pdfText.length > (sampleSize * 2) 
+      ? `${pdfText.substring(0, sampleSize)}\n\n[... TRECHO INTERMEDIÁRIO OMITIDO PARA OTIMIZAÇÃO ...]\n\n${pdfText.substring(pdfText.length - sampleSize)}`
+      : pdfText;
+
+    const eventsSummary = allEvents.slice(0, 50).map(e => `- ${e.date}: ${e.description} (${e.location})`).join('\n');
 
     let finalParsed: any = null;
     let finalRetries = 0;
@@ -394,6 +400,10 @@ export const parseProcessFromPDFText = async (
           },
           contents: `[CONSOLIDAR] Analise o seguinte texto extraído de um processo administrativo e extraia os dados estruturados conforme o esquema. 
           
+          EVENTOS JÁ IDENTIFICADOS NOS LOTES (Use como base para o parecer):
+          ${eventsSummary}
+          ${allEvents.length > 50 ? `... e mais ${allEvents.length - 50} eventos identificados.` : ''}
+
           IMPORTANTE PARA BAP (Portaria 121/2025):
           Extraia os 12 itens do Art. 30 para o checklist com MÁXIMA PRECISÃO:
           I. UG (Unidade Gestora) - Identifique o nome do órgão/entidade.
@@ -422,9 +432,9 @@ export const parseProcessFromPDFText = async (
 
           Se um item não for encontrado, marque o status como "⚠️ Manual" e a localização como "Não localizado".
     
-          Abaixo você receberá o texto completo do processo para extrair os metadados globais (Número, Valor, Fase) e gerar o parecer final.
+          Abaixo você receberá amostras do texto do processo para extrair os metadados globais (Número, Valor, Fase) e gerar o parecer final.
           
-          Texto do Processo:
+          Amostra do Texto do Processo (Início e Fim):
           ${contextSample}`
         });
 

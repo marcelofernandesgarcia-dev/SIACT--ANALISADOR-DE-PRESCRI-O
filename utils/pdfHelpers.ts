@@ -5,7 +5,7 @@ import { PDFMetadata } from '../types';
 // Configurar o worker do PDF.js para rodar no navegador via CDN compatível
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@4.0.379/build/pdf.worker.min.mjs`;
 
-const BATCH_SIZE = 2; // Reduzido para evitar sobrecarga do processador
+const BATCH_SIZE = 4; // Aumentado para 4 para melhor performance com worker estável
 let sharedWorker: Worker | null = null;
 
 /**
@@ -144,9 +144,6 @@ export const executeDeepOCR = async (
         
         // Pequeno delay para permitir o desenho da UI e evitar congelamento do browser
         await new Promise(resolve => setTimeout(resolve, 50));
-        
-        // Limpeza agressiva após cada lote para evitar vazamento de memória em processos longos
-        await terminateSharedWorker();
         
         // CRITICAL: Limpeza explícita de referências de canvas e contextos
         batchPromises.length = 0;

@@ -1,4 +1,4 @@
-export const SYSTEM_VERSION = 'v7.9.5';
+export const SYSTEM_VERSION = 'v7.9.6';
 
 export const TCU_CONFIG = {
   MATERIALITY_THRESHOLD: 120000.00, // R$ 120k (IN TCU 98/2024)
