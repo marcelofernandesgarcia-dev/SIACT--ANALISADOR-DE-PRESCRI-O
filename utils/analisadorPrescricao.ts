@@ -1,5 +1,6 @@
 import { ProcessData, ProcessEvent, AnalysisStepResult, AnalysisStatus, FinalAnalysis, EventType } from '../types';
 import { TCU_CONFIG } from '../constants';
+import { calculateDaysBetween, calculateYearsBetween, validateProcessData, validatePrescription } from '../src/skills/skill-prescricao';
 
 // Helper to parse date strings (YYYY-MM-DD)
 const parseDate = (dateStr: string): Date => {
@@ -12,14 +13,8 @@ const safeLocaleCompare = (d1?: string, d2?: string) => {
   return (d1 || '').localeCompare(d2 || '');
 };
 
-const daysBetween = (d1: Date, d2: Date): number => {
-  const diffTime = Math.abs(d2.getTime() - d1.getTime());
-  return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-};
-
-const yearsBetween = (d1: Date, d2: Date): number => {
-  return daysBetween(d1, d2) / 365.25;
-};
+const daysBetween = calculateDaysBetween;
+const yearsBetween = calculateYearsBetween;
 
 /**
  * Ordenação Logística: Data (Cronológica) + Página (Fólio)
@@ -389,6 +384,10 @@ export const runFullAnalysis = (data: ProcessData, adminSettings?: any): FinalAn
     // Add more overrides as needed
   }
 
+  // Executar validações da Skill 1 (Novo Motor)
+  const skill1InputValidation = validateProcessData(sortedData);
+  const skill1Prescription = validatePrescription(sortedData);
+
   const admissibility = checkAdmissibility(sortedData, effectiveConfig);
   const prescription = checkPrescription(sortedData, effectiveConfig);
   const validation = checkValidation(sortedData, effectiveConfig);
@@ -398,6 +397,10 @@ export const runFullAnalysis = (data: ProcessData, adminSettings?: any): FinalAn
     admissibility,
     prescription,
     validation,
-    bapEligibility: bap
+    bapEligibility: bap,
+    skill1Validation: {
+      input: skill1InputValidation,
+      prescription: skill1Prescription
+    }
   };
 };

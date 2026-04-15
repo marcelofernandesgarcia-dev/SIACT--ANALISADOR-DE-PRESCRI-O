@@ -97,6 +97,7 @@ export interface FinalAnalysis {
   bapEligibility: AnalysisStepResult;
   aiParecer?: string;
   suggestedQuestions?: string[]; // IA Generativa de Quesitos
+  skill1Validation?: any; // Resultado da nova Skill 1
 }
 
 export interface DashboardProcess {
