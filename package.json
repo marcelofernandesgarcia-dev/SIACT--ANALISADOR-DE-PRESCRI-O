@@ -12,20 +12,23 @@
   "dependencies": {
     "@ant-design/icons": "^6.1.0",
     "@google/genai": "^1.41.0",
+    "@google/generative-ai": "^0.24.1",
     "@react-oauth/google": "^0.13.4",
     "@tailwindcss/vite": "^4.2.0",
     "antd": "^6.3.4",
+    "docx": "^9.6.1",
     "framer-motion": "^12.34.3",
     "html2canvas": "^1.4.1",
-    "jspdf": "^4.2.0",
+    "jspdf": "^4.2.1",
     "jwt-decode": "^4.0.0",
     "lucide-react": "^0.574.0",
     "motion": "^12.34.3",
-    "pdfjs-dist": "4.0.379",
+    "pdfjs-dist": "^4.0.379",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "tailwindcss": "^4.2.0",
-    "tesseract.js": "^7.0.0"
+    "tesseract.js": "^7.0.0",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
