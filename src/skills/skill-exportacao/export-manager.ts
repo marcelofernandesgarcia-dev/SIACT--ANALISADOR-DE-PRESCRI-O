@@ -3,7 +3,7 @@
  * Orquestrador de exportações em múltiplos formatos
  */
 
-import { ExportFormat, ExportRequest, ExportResult, ExportHistory } from './types';
+import { ExportFormat, ExportRequest, ExportResult, ExportHistory, ReportType } from './types';
 import { generateAnalysisPDF } from './pdf-exporter';
 import { generateAnalysisDOCX } from './docx-exporter';
 import { generateAnalysisExcel } from './excel-exporter';

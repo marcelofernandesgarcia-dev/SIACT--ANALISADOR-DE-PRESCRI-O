@@ -7,9 +7,8 @@ export { PDFExporter, generateAnalysisPDF } from './pdf-exporter';
 export { DOCXExporter, generateAnalysisDOCX } from './docx-exporter';
 export { ExcelExporter, generateAnalysisExcel } from './excel-exporter';
 export { ExportManager, exportManager } from './export-manager';
+export { ExportFormat, ReportType } from './types';
 export type {
-  ExportFormat,
-  ReportType,
   ExportConfig,
   ExportRequest,
   ExportResult,

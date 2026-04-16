@@ -17,7 +17,7 @@ import {
  * Configuração padrão do Gemini
  */
 const DEFAULT_CONFIG: GeminiIntegrationConfig = {
-  apiKey: import.meta.env.VITE_GEMINI_API_KEY || '',
+  apiKey: (import.meta as any).env.VITE_GEMINI_API_KEY || '',
   model: AIModel.GEMINI_2_0_FLASH,
   temperature: 0.7,                     // Moderado (criatividade + precisão)
   topP: 0.95,

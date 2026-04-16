@@ -8,8 +8,12 @@ import { ProcessData, ProcessEvent, EventType, FinalAnalysis, PDFMetadata } from
 import { SYSTEM_VERSION, EVENT_LABELS } from './constants';
 import { runFullAnalysis, sortEventsChronologically } from './utils/analisadorPrescricao';
 import { analyzeEventNature, generateLegalOpinion, parseProcessFromPDFText, handleMultiFileUpload, prepararDownloadParecer } from './services/geminiService';
-import { downloadFile, generateTXT, generateHTMLDoc } from './utils/exportHelpers';
-import { processPdfWithCache, terminateSharedWorker } from './utils/pdfHelpers';
+
+// Novas Skills Integradas
+import { pdfProcessor } from './src/skills/skill-pdf';
+import { auditManager } from './src/skills/skill-audit';
+import { geminiGenerator } from './src/skills/skill-quesitos';
+import { exportManager, ExportFormat, ReportType } from './src/skills/skill-exportacao';
 import Timeline from './components/Timeline';
 import AnalysisResultCard from './components/AnalysisResultCard';
 import BAPPanel from './components/BAPPanel';
@@ -20,7 +24,6 @@ import BAPGuideCard from './components/BAPGuideCard';
 import AdminPanel from './components/AdminPanel';
 import ProcessDashboard from './components/ProcessDashboard';
 import PdfViewer from './components/PdfViewer';
-import { generateSuggestedQuestions } from './services/geminiService';
 import { DashboardProcess } from './types';
 
 import { Card as AntdCard, Typography, Button } from 'antd';
@@ -108,6 +111,7 @@ function App() {
     isInterruptive: true
   });
   const [analysis, setAnalysis] = useState<FinalAnalysis | null>(null);
+  const [complianceResult, setComplianceResult] = useState<any>(null);
   const [loadingAI, setLoadingAI] = useState(false);
   const [hasTextForRetry, setHasTextForRetry] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState("Processando...");
@@ -278,15 +282,14 @@ function App() {
         if (cancelRef.current) break;
         const file = files[i];
         
-        const { text, metadata } = await processPdfWithCache(file, (page, total) => {
-          setNotification({ message: `Volume ${i + 1}/${files.length}: Pág ${page}/${total}`, type: 'info' });
+        const result = await pdfProcessor.processPDF(file, (msg) => {
+          setNotification({ message: `Volume ${i + 1}/${files.length}: ${msg}`, type: 'info' });
         });
 
-        combinedTextRef.current += text;
-        combinedMetadataRef.current.push(metadata);
-        
-        // Limpeza explícita do Worker após cada arquivo concluído
-        await terminateSharedWorker();
+        if (result.success && result.data) {
+          combinedTextRef.current += result.data.rawText;
+          combinedMetadataRef.current.push(result.data.metaData as any);
+        }
       }
 
       if (cancelRef.current) {
@@ -319,7 +322,6 @@ function App() {
     } finally {
       setLoadingAI(false);
       if (e.target) e.target.value = '';
-      await terminateSharedWorker();
     }
   };
 
@@ -336,9 +338,29 @@ function App() {
         setNotification({ message: msg, type: 'info' });
       });
 
-      // IA Generativa de Quesitos
+      // Skill 1: Análise Determinística de Prescrição
       const fullAnalysis = runFullAnalysis(parsedData as any, adminMetadata);
-      const questions = await generateSuggestedQuestions(parsedData as any, fullAnalysis);
+
+      // Skill 4: Auditoria & Compliance
+      const auditResult = await auditManager.generateComplianceReport(
+        parsedData.processNumber || 'N/A',
+        parsedData as any,
+        fullAnalysis,
+        adminMetadata ? JSON.parse(adminMetadata).auditorName || 'Auditor' : 'Auditor',
+        'Analista'
+      );
+      setComplianceResult(auditResult);
+
+      // Skill 3: Gerador de Quesitos IA
+      const quesitosResponse = await geminiGenerator.generateByPhase(
+        parsedData.processNumber || 'N/A',
+        'FINAL_VALIDATION',
+        { 
+          processData: parsedData, 
+          analysisResult: fullAnalysis, 
+          findings: auditResult.summary.findings 
+        }
+      );
 
       // Mantemos o texto para reprocessamento caso o usuário queira ajustar algo sem re-upload
       setHasTextForRetry(true);
@@ -347,7 +369,7 @@ function App() {
         ...prev,
         ...parsedData,
         pdfMetadata: combinedMetadataRef.current,
-        suggestedQuestions: questions
+        suggestedQuestions: quesitosResponse.quesitos
       }));
 
       // Salvar no Dashboard
@@ -560,15 +582,49 @@ function App() {
     }
   };
 
-  const handleExport = (format: 'txt' | 'docx') => {
+  const handleExport = async (format: 'pdf' | 'docx' | 'xlsx') => {
     if (!analysis) return;
-    const { fileName } = prepararDownloadParecer(data.processNumber || 'Parecer');
-    const baseFilename = fileName.replace('.docx', '');
+    setLoadingMessage(`Exportando em ${format.toUpperCase()}...`);
+    setLoadingAI(true);
     
-    if (format === 'txt') {
-      downloadFile(generateTXT(data, analysis), `${baseFilename}.txt`, 'text/plain');
-    } else if (format === 'docx') {
-      downloadFile(generateHTMLDoc(data, analysis), `${baseFilename}.doc`, 'application/msword');
+    try {
+      const request = {
+        processNumber: data.processNumber || 'N/A',
+        processData: data,
+        analysisResult: analysis,
+        complianceResult: complianceResult,
+        quesitos: data.suggestedQuestions,
+        config: {
+          format: format === 'pdf' ? ExportFormat.PDF : format === 'docx' ? ExportFormat.DOCX : ExportFormat.XLSX,
+          reportType: ReportType.FULL_ANALYSIS,
+          includeAppendices: true,
+          includeAuditTrail: true,
+          includeEvidence: true,
+          includeCharts: false,
+          signatureRequired: false,
+          pageOrientation: 'portrait',
+          pageSize: 'A4',
+          language: 'pt-BR'
+        },
+        metadata: {
+          auditorName: 'Auditor',
+          auditorRole: 'Analista',
+          organizationName: 'Ministério do Turismo',
+          generatedAt: new Date().toISOString()
+        }
+      };
+
+      const result = await exportManager.export(request as any);
+      if (result.success && result.blob) {
+        exportManager.downloadFile(result.blob, result.fileName);
+        setNotification({ message: `Exportação ${format.toUpperCase()} concluída!`, type: 'success' });
+      } else {
+        setNotification({ message: `Erro na exportação: ${result.errors?.join(', ')}`, type: 'error' });
+      }
+    } catch (error: any) {
+      setNotification({ message: `Erro: ${error.message}`, type: 'error' });
+    } finally {
+      setLoadingAI(false);
     }
   };
 
@@ -1182,7 +1238,7 @@ function App() {
                             className="mt-4"
                           >
                             <button 
-                              onClick={() => handleExport('docx')}
+                              onClick={() => handleExport('pdf')}
                               className="siact-btn-accent w-full py-4 rounded-xl font-bold shadow-lg flex items-center justify-center gap-3 transition-all hover:scale-[1.02] active:scale-[0.98]"
                             >
                               <CheckCircle2 className="w-6 h-6" /> EXPORTAR PARA ARQUIVAMENTO BAP
@@ -1215,16 +1271,6 @@ function App() {
                           {/* Export Buttons */}
                           <div className="export-buttons-group" style={{ display: 'flex', gap: '8px', marginTop: '16px' }}>
                              <Button 
-                               icon={<FileTextOutlined />}
-                               onClick={() => handleExport('txt')} 
-                               disabled={!data.bapData?.checklist.every(i => i.isValidated)}
-                               className="siact-btn-primary"
-                               style={{ flex: 1, height: '36px', fontSize: '12px', fontWeight: 'bold' }}
-                               title={!data.bapData?.checklist.every(i => i.isValidated) ? "Valide todos os itens do checklist primeiro." : ""}
-                             >
-                               TXT
-                             </Button>
-                             <Button 
                                icon={<FileWordOutlined />}
                                onClick={() => handleExport('docx')} 
                                disabled={!data.bapData?.checklist.every(i => i.isValidated)}
@@ -1235,8 +1281,18 @@ function App() {
                                DOCX
                              </Button>
                              <Button 
+                               icon={<FileTextOutlined />}
+                               onClick={() => handleExport('xlsx')} 
+                               disabled={!data.bapData?.checklist.every(i => i.isValidated)}
+                               className="siact-btn-primary"
+                               style={{ flex: 1, height: '36px', fontSize: '12px', fontWeight: 'bold' }}
+                               title={!data.bapData?.checklist.every(i => i.isValidated) ? "Valide todos os itens do checklist primeiro." : ""}
+                             >
+                               XLSX
+                             </Button>
+                             <Button 
                                icon={<FilePdfOutlined />}
-                               onClick={generateOpinionPDF} 
+                               onClick={() => handleExport('pdf')} 
                                disabled={!data.bapData?.checklist.every(i => i.isValidated)}
                                className="siact-btn-primary"
                                style={{ flex: 1, height: '36px', fontSize: '12px', fontWeight: 'bold' }}

@@ -7,7 +7,7 @@ import { Document, Packer, Paragraph, Table, TableRow, TableCell, TextRun, PageB
 import { ExportRequest, ExportResult, DOCXGenerationOptions } from './types';
 
 export class DOCXExporter {
-  private sections: (Paragraph | Table | PageBreak)[] = [];
+  private sections: (Paragraph | Table)[] = [];
   private options: DOCXGenerationOptions;
 
   constructor(options: DOCXGenerationOptions) {
@@ -22,8 +22,8 @@ export class DOCXExporter {
     options?: {
       bold?: boolean;
       fontSize?: number;
-      heading?: HeadingLevel;
-      alignment?: AlignmentType;
+      heading?: any;
+      alignment?: any;
       spacing?: { line: number; after: number };
     }
   ): void {
@@ -86,7 +86,7 @@ export class DOCXExporter {
 
     const bodyRows = rows.map(
       row => new TableRow({
-        cells: row.map(
+        children: row.map(
           cell => new TableCell({
             children: [new Paragraph(String(cell))]
           })
@@ -143,7 +143,7 @@ export class DOCXExporter {
    * Adicionar quebra de página
    */
   addPageBreak(): void {
-    this.sections.push(new PageBreak());
+    this.sections.push(new Paragraph({ children: [new PageBreak()] }));
   }
 
   /**

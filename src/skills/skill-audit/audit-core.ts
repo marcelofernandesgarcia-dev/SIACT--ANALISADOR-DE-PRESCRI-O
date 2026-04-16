@@ -9,9 +9,9 @@ import {
   AuditSeverity,
   ComplianceReport,
   ComplianceStatus,
-  AuditFinding,
-  ProcessDataExtracted
+  AuditFinding
 } from './types';
+import { ProcessDataExtracted } from '../skill-pdf/types';
 import { executeCompleteComplianceCheck, generateComplianceSummary } from './compliance-validator';
 
 /**

@@ -21,12 +21,12 @@ import { cachePDFResult, getCachedPDFResult } from './pdf-cache';
 import { calculateChecksum, normalizeText } from './utils';
 
 // Set worker path para pdfjs-dist
-pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`;
+pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
 
 export class PDFProcessor {
   private maxFileSize: number = 50 * 1024 * 1024; // 50MB
   private supportedFormats: string[] = ['application/pdf'];
-  private ocrLanguages: string[] = ['por', 'eng']; // Português + Inglês
+  private ocrLanguages: string = 'por+eng'; // Português + Inglês
 
   /**
    * FASE 1: Validação de Entrada (Pré-processamento)
