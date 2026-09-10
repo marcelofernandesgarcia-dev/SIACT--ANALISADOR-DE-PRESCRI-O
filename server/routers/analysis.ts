@@ -5,7 +5,8 @@
 
 import { z } from 'zod';
 import { publicProcedure, router } from '../_core/trpc';
-import { invokeLLM } from '../_core/llm';
+import { GoogleGenerativeAI } from '@google/generative-ai';
+import { sanitizeText } from '../src/middleware/dataMasking';
 
 type TextContent = { type: 'text'; text: string };
 type ImageContent = { type: 'image_url'; image_url: { url: string; detail?: 'auto' | 'low' | 'high' } };
@@ -51,10 +52,27 @@ const AnalysisResponseSchema = z.object({
 type AnalysisInput = z.infer<typeof AnalysisInputSchema>;
 type AnalysisResponse = z.infer<typeof AnalysisResponseSchema>;
 
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const genAI = GEMINI_API_KEY ? new GoogleGenerativeAI(GEMINI_API_KEY) : null;
+
 /**
- * Extrai campos estruturados do texto usando LLM
+ * Extrai campos estruturados do texto usando Gemini (direto no servidor,
+ * GEMINI_API_KEY nunca sai do processo do backend).
+ *
+ * Antes chamava invokeLLM (proxy Manus Forge, so funciona hospedado na
+ * plataforma Manus) -- substituido na Etapa 4 da unificacao por chamada
+ * direta ao Gemini, no mesmo padrao ja usado em
+ * server/skills/skill-quesitos/gemini-service.ts (responseMimeType
+ * 'application/json' + instrucao de schema no proprio prompt, ja que
+ * @google/generative-ai nao tem o response_format.json_schema no estilo
+ * OpenAI que o Forge expunha).
  */
 async function extractStructuredFields(text: string): Promise<any> {
+  if (!genAI) {
+    console.warn('GEMINI_API_KEY não configurada -- extração estruturada indisponível.');
+    return null;
+  }
+
   const prompt = `Analise o seguinte texto de um processo de Tomada de Contas Especial (TCE) e extraia:
 1. Número do processo (formato: TCE-AAAA-NNNNN ou similar)
 2. Datas importantes (instauração, vencimento, apresentação)
@@ -62,81 +80,32 @@ async function extractStructuredFields(text: string): Promise<any> {
 4. Órgãos envolvidos
 5. Responsáveis (nomes, CPF/CNPJ)
 
-Retorne em JSON estruturado com campos: processNumber, dates, values, entities.
+Responda APENAS em JSON estruturado, exatamente neste formato:
+{
+  "processNumber": "string",
+  "dates": [{ "label": "string", "value": "AAAA-MM-DD" }],
+  "values": [{ "label": "string", "amount": number, "currency": "string" }],
+  "entities": [{ "type": "PERSON" | "ORGANIZATION" | "LOCATION", "value": "string", "confidence": number }]
+}
 
 Texto:
 ${text.substring(0, 5000)}`;
 
   try {
-    const response = await invokeLLM({
-      messages: [
-        {
-          role: 'system',
-          content: 'Você é um especialista em análise de documentos de TCE. Extraia informações estruturadas em JSON.',
-        },
-        {
-          role: 'user',
-          content: prompt,
-        },
-      ] as any,
-      response_format: {
-        type: 'json_schema',
-        json_schema: {
-          name: 'tce_analysis',
-          strict: true,
-          schema: {
-            type: 'object',
-            properties: {
-              processNumber: { type: 'string', description: 'Número do processo TCE' },
-              dates: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    label: { type: 'string' },
-                    value: { type: 'string', format: 'date' },
-                  },
-                  required: ['label', 'value'],
-                },
-              },
-              values: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    label: { type: 'string' },
-                    amount: { type: 'number' },
-                    currency: { type: 'string' },
-                  },
-                  required: ['label', 'amount', 'currency'],
-                },
-              },
-              entities: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    type: { type: 'string', enum: ['PERSON', 'ORGANIZATION', 'LOCATION'] },
-                    value: { type: 'string' },
-                    confidence: { type: 'number', minimum: 0, maximum: 1 },
-                  },
-                  required: ['type', 'value', 'confidence'],
-                },
-              },
-            },
-            required: ['processNumber'],
-            additionalProperties: false,
-          },
-        },
+    const model = genAI.getGenerativeModel({
+      model: 'gemini-2.0-flash',
+      systemInstruction: 'Você é um especialista em análise de documentos de TCE. Extraia informações estruturadas em JSON.',
+    });
+
+    const result = await model.generateContent({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: {
+        responseMimeType: 'application/json',
       },
     });
 
-    if (response.choices?.[0]?.message?.content) {
-      const content = response.choices[0].message.content;
-      const contentStr = typeof content === 'string' ? content : JSON.stringify(content);
-      return JSON.parse(contentStr);
-    }
-    return null;
+    const responseText = result.response.text();
+    return JSON.parse(responseText);
   } catch (error) {
     console.error('Erro ao extrair campos estruturados:', error);
     return null;
@@ -195,30 +164,6 @@ function analyzePrescription(dates: any[]): any {
 }
 
 /**
- * Mascara dados sensíveis (LGPD)
- */
-function maskSensitiveData(text: string): string {
-  let masked = text;
-
-  // Mascarar CPF (11 dígitos)
-  masked = masked.replace(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g, '***.***.***-**');
-  masked = masked.replace(/\b\d{11}\b/g, '***********');
-
-  // Mascarar CNPJ (14 dígitos)
-  masked = masked.replace(/\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/g, '**.***.***/**-**');
-  masked = masked.replace(/\b\d{14}\b/g, '**************');
-
-  // Mascarar emails
-  masked = masked.replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g, '[email]');
-
-  // Mascarar nomes (palavras capitalizadas que parecem nomes)
-  // Padrão simples: palavras com 3+ letras capitalizadas
-  masked = masked.replace(/\b([A-Z][a-z]+ )+[A-Z][a-z]+\b/g, '[NOME]');
-
-  return masked;
-}
-
-/**
  * Processa análise de documentos
  */
 export const analysisRouter = router({
@@ -229,8 +174,9 @@ export const analysisRouter = router({
         // Combinar todos os textos
         const combinedText = input.texts.join('\n\n');
 
-        // Mascarar dados sensíveis
-        const maskedText = maskSensitiveData(combinedText);
+        // Mascarar dados sensíveis (LGPD) -- implementação única e
+        // compartilhada, ver server/src/middleware/dataMasking.ts
+        const maskedText = sanitizeText(combinedText);
 
         // Extrair campos estruturados
         let structuredData = null;
