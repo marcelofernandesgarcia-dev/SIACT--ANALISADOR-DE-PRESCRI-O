@@ -1,4 +1,4 @@
-# Diário de Bordo — SIACT Analisador (tcu-bap-landing)
+# Diário de Bordo — SIACT Analisador de Prescrição
 
 Registro de toda etapa relevante de planejamento e execução deste projeto —
 análise de necessidades, design, codificação, testes e documentação.
@@ -16,21 +16,52 @@ informação cara de reconstruir depois do fato. Ver `FICHA-REGISTRO-INPI.md`.
 - Nem todo commit pequeno precisa de entrada — todo **marco** combinado com
   o usuário, sim.
 
-**Nota sobre o backfill (07/09/2026):** as 87 entradas de 2026-03-27 a
-2026-05-22 foram registradas retroativamente nesta data, uma por commit já
-existente no histórico do Git, com base só na mensagem de commit — não
-foram escritas no momento original de cada entrega, e por isso são mais
-rasas que uma entrada redigida ao vivo. O último commit do histórico é de
-2026-05-22; não há atividade registrada neste repositório desde então —
-não presumir que o projeto está ativo ou publicado sem confirmar com o
-usuário.
+**Nota sobre a unificação de dois repositórios (09/2026):** este
+repositório nasceu da unificação de dois projetos até então separados,
+sobre o mesmo tema (prescrição em processos do TCU/BAP): o `tcu-bap-landing`
+(landing institucional, com um analisador embutido e depois desligado) e o
+`SIACT--ANALISADOR-DE-PRESCRI-O` (app de análise gerado via Google AI
+Studio, código-fonte deste repositório). Os dois históricos de Git foram
+preservados via `git subtree` (sem squash) e intercalados neste Diário de
+Bordo único. Onde as duas linhas de commits caem na mesma data, as
+entradas do `tcu-bap-landing` mantiveram sua numeração original e as do
+`SIACT--ANALISADOR-DE-PRESCRI-O` foram numeradas em sequência a partir daí
+— a ordem entre as duas não reflete necessariamente o horário real de cada
+commit, só a ordem interna de cada projeto foi preservada. Ver
+`DIARIO-DE-BORDO` a partir de 2026-09-09 para o registro da unificação em
+si (Etapas do plano de unificação).
+
+**Nota sobre o backfill do `tcu-bap-landing` (07/09/2026):** as 87 entradas
+de 2026-03-27 a 2026-05-22 foram registradas retroativamente nesta data,
+uma por commit já existente no histórico do Git, com base só na mensagem
+de commit — não foram escritas no momento original de cada entrega, e por
+isso são mais rasas que uma entrada redigida ao vivo. Sem atividade
+registrada neste projeto entre 2026-05-22 e o início da unificação
+(09/2026).
+
+**Nota sobre o backfill do `SIACT--ANALISADOR-DE-PRESCRI-O` (09/2026):** as
+24 entradas de 2026-03-22 a 2026-04-15 foram registradas retroativamente
+como parte da unificação dos dois repositórios (Etapa 11 do plano), mesmo
+princípio do backfill acima — uma por commit, só com base na mensagem de
+commit. Sem atividade registrada neste projeto entre 2026-04-15 e o início
+da unificação.
 
 ## Índice
 
 | ID | Data | Título | Tipo |
 |---|---|---|---|
-| [2026-03-27-001](2026-03-27-001-initial-project-bootstrap.md) | 2026-03-27 | Initial project bootstrap | codificação |
+| [2026-03-22-001](2026-03-22-001-initial-commit-siact.md) | 2026-03-22 | Initial commit (SIACT--ANALISADOR-DE-PRESCRI-O) | codificação |
+| [2026-03-22-002](2026-03-22-002-implement-core-siact-prescription-analysis.md) | 2026-03-22 | feat: Implement core SIACT prescription analysis | codificação |
+| [2026-03-22-003](2026-03-22-003-implement-access-control-and-server-side-api.md) | 2026-03-22 | feat: Implement access control and server-side API | codificação |
+| [2026-03-25-001](2026-03-25-001-integrate-admin-panel-and-google-oauth.md) | 2026-03-25 | feat: Integrate admin panel and Google OAuth | codificação |
+| [2026-03-25-002](2026-03-25-002-integrate-bap-manager-module.md) | 2026-03-25 | feat: Integrate BAP Manager module | codificação |
+| [2026-03-26-001](2026-03-26-001-enhance-ui-and-logic-for-analysis-and-admin-features.md) | 2026-03-26 | feat: Enhance UI and logic for analysis and admin features | codificação |
+| [2026-03-27-001](2026-03-27-001-initial-project-bootstrap.md) | 2026-03-27 | Initial project bootstrap (tcu-bap-landing) | codificação |
 | [2026-03-27-002](2026-03-27-002-landing-page-institucional-completa-com-design-governance.md) | 2026-03-27 | Landing page institucional completa com design governance system, copywriting técnico baseado... | codificação |
+| [2026-03-27-003](2026-03-27-003-enhance-file-upload-and-process-analysis.md) | 2026-03-27 | feat(gemini): enhance file upload and process analysis | codificação |
+| [2026-03-27-004](2026-03-27-004-update-version-v7-8-and-adjust-system-instructions.md) | 2026-03-27 | feat: Update version to v7.8 and adjust system instructions | codificação |
+| [2026-03-27-005](2026-03-27-005-update-to-siact-v7-9-and-gemini-system-instructions.md) | 2026-03-27 | feat: Update to SIACT v7.9 and Gemini system instructions | codificação |
+| [2026-03-27-006](2026-03-27-006-update-version-7-9-2-and-refine-ai-instructions.md) | 2026-03-27 | feat: Update version to 7.9.2 and refine AI instructions | codificação |
 | [2026-03-28-001](2026-03-28-001-landing-page-institucional-sobre-bap-e-prescricao-in-tcu-no.md) | 2026-03-28 | Landing page institucional sobre BAP e Prescrição (IN TCU nº 98/2024 e Portaria-TCU nº... | codificação |
 | [2026-03-28-002](2026-03-28-002-infografico-dos-13-campos-obrigatorios-para-registro-bap-no.md) | 2026-03-28 | Infográfico dos 13 campos obrigatórios para registro BAP no CSV do e-TCE completamente em... | codificação |
 | [2026-03-28-003](2026-03-28-003-landing-page-atualizada-com-integracao-completa-das-210.md) | 2026-03-28 | Landing page atualizada com integração completa das 210 perguntas e respostas sobre TCE e BAP,... | codificação |
@@ -38,10 +69,17 @@ usuário.
 | [2026-03-28-005](2026-03-28-005-adicionada-secao-de-video-completa-com-player-html5.md) | 2026-03-28 | Adicionada seção de vídeo completa com player HTML5 integrado, reproduzindo o vídeo 'TCE -... | codificação |
 | [2026-03-28-006](2026-03-28-006-adicionada-secao-videos-e-podcasts-com-layout-em-grid-2.md) | 2026-03-28 | Adicionada seção 'Vídeos e Podcasts' com layout em grid 2 colunas (responsivo): 1) Card de... | codificação |
 | [2026-03-28-007](2026-03-28-007-alteracoes-implementadas-1-removido-logo-tcu-e-referencia.md) | 2026-03-28 | Alterações implementadas: 1) Removido logo TCU e referência 'Produção: TCU' da seção de... | codificação |
+| [2026-03-28-008](2026-03-28-008-improve-event-sorting-and-data-extraction-siact.md) | 2026-03-28 | feat: Improve event sorting and data extraction (SIACT) | codificação |
+| [2026-03-28-009](2026-03-28-009-update-app-v7-9-4-and-enhance-analysis.md) | 2026-03-28 | feat: Update app to v7.9.4 and enhance analysis | codificação |
+| [2026-03-28-010](2026-03-28-010-optimize-analysis-and-pdf-processing.md) | 2026-03-28 | feat: Optimize analysis and PDF processing | codificação |
+| [2026-03-28-011](2026-03-28-011-optimize-pdf-processing-and-ai-context.md) | 2026-03-28 | feat: Optimize PDF processing and AI context | codificação |
+| [2026-03-28-012](2026-03-28-012-improve-ai-analysis-robustness-and-chunking.md) | 2026-03-28 | feat: Improve AI analysis robustness and chunking | codificação |
 | [2026-03-29-001](2026-03-29-001-alteracoes-implementadas-1-logo-e-nome-da-navbar.md) | 2026-03-29 | Alterações implementadas: 1) Logo e nome da navbar substituído: 'TCU BAP & Prescrição' →... | planejamento |
 | [2026-03-30-001](2026-03-30-001-novo-podcast-adicionado-a-secao-de-videos-e-podcasts.md) | 2026-03-30 | Novo podcast adicionado à seção de vídeos e podcasts mantendo os mesmos padrões: card com... | codificação |
 | [2026-03-30-002](2026-03-30-002-terceiro-podcast-adicionado-a-secao-de-videos-e-podcasts.md) | 2026-03-30 | Terceiro podcast adicionado à seção de vídeos e podcasts mantendo os mesmos padrões: card com... | codificação |
 | [2026-03-30-003](2026-03-30-003-novo-video-portaria-tcu-no-121-2025-adicionado-como-segunda.md) | 2026-03-30 | Novo vídeo 'Portaria TCU nº 121/2025' adicionado como segunda seção de vídeo, com duração de 6... | codificação |
+| [2026-03-30-004](2026-03-30-004-add-version-number-to-infomodal.md) | 2026-03-30 | feat: Add version number to InfoModal | codificação |
+| [2026-03-30-005](2026-03-30-005-add-bap-portal-link-and-reference.md) | 2026-03-30 | feat: Add BAP Portal link and reference | codificação |
 | [2026-04-01-001](2026-04-01-001-nova-secao-infograficos-e-recursos-adicionada-com-2-cards.md) | 2026-04-01 | Nova seção 'Infográficos e Recursos' adicionada com 2 cards principais: (1) Infográfico... | codificação |
 | [2026-04-01-002](2026-04-01-002-substituida-secao-de-recursos-com-previsualizacoes-visuais.md) | 2026-04-01 | Substituída seção de recursos com previsualizações visuais dos documentos. Agora exibe 2 cards... | codificação |
 | [2026-04-01-003](2026-04-01-003-simplificada-secao-de-recursos-conforme-solicitado-agora.md) | 2026-04-01 | Simplificada seção de recursos conforme solicitado. Agora exibe 2 blocos coloridos (azul para... | codificação |
@@ -91,6 +129,10 @@ usuário.
 | [2026-04-03-035](2026-04-03-035-implementacao-completa-do-fluxo-de-exibicao-de-resultados.md) | 2026-04-03 | Implementação completa do fluxo de exibição de resultados: - Criado mapeador de análise... | testes |
 | [2026-04-03-036](2026-04-03-036-fase-19-correcao-de-barra-de-progresso-e-mapeador-de.md) | 2026-04-03 | Fase 19: Correção de Barra de Progresso e Mapeador de Análise - Implementado rastreamento real... | testes |
 | [2026-04-03-037](2026-04-03-037-checkpoint-de-pausa-criado-arquivo-siactprompt-ts-com-base.md) | 2026-04-03 | Checkpoint de pausa: Criado arquivo siactPrompt.ts com base normativa completa (Lei... | testes |
+| [2026-04-03-038](2026-04-03-038-update-infomodal-and-gemini-model.md) | 2026-04-03 | feat: Update InfoModal and Gemini model | codificação |
+| [2026-04-07-001](2026-04-07-001-display-system-version-dynamically-siact.md) | 2026-04-07 | feat: Display system version dynamically (SIACT) | codificação |
+| [2026-04-07-002](2026-04-07-002-add-ai-generated-suggested-questions-and-dashboard.md) | 2026-04-07 | feat: Add AI-generated suggested questions and dashboard | codificação |
+| [2026-04-10-001](2026-04-10-001-update-version-and-optimize-gemini-context.md) | 2026-04-10 | feat: Update version and optimize Gemini context | codificação |
 | [2026-04-13-001](2026-04-13-001-fase-22-concluida-desabilitacao-de-acoes-em-segundo-plano.md) | 2026-04-13 | Fase 22 Concluída: Desabilitação de ações em segundo plano para economia de créditos | codificação |
 | [2026-04-13-002](2026-04-13-002-fase-23-concluida-conversao-de-siact-para-landing-page.md) | 2026-04-13 | Fase 23 Concluída: Conversão de SIACT para Landing Page Estática | codificação |
 | [2026-04-14-001](2026-04-14-001-link-do-webinario-adicionado-na-secao-serie-tce-em-foco.md) | 2026-04-14 | Link do webinário adicionado na seção 'Série TCE em Foco' | codificação |
@@ -104,6 +146,9 @@ usuário.
 | [2026-04-14-009](2026-04-14-009-secao-calculadora-de-prescricao-removida-da-landing-page.md) | 2026-04-14 | Seção 'Calculadora de Prescrição' removida da landing page | codificação |
 | [2026-04-14-010](2026-04-14-010-implementacao-completa-de-todas-as-5-melhorias-de.md) | 2026-04-14 | Implementação Completa de Todas as 5 Melhorias de Referências e Créditos | codificação |
 | [2026-04-14-011](2026-04-14-011-remocao-do-card-tribunais-regionais-federais-trf.md) | 2026-04-14 | Remoção do Card 'Tribunais Regionais Federais (TRF)' | codificação |
+| [2026-04-15-001](2026-04-15-001-introduce-siact-v8-and-prescription-skill-refactor.md) | 2026-04-15 | feat: Introduce SIACT v8 and prescription skill refactor | codificação |
+| [2026-04-15-002](2026-04-15-002-update-dependencies-and-pdf-processing-types.md) | 2026-04-15 | feat: Update dependencies and PDF processing types | codificação |
+| [2026-04-15-003](2026-04-15-003-integrate-new-skills-and-refactor-core-modules.md) | 2026-04-15 | feat: Integrate new skills and refactor core modules (último commit original do SIACT) | codificação |
 | [2026-04-20-001](2026-04-20-001-implementacao-das-3-melhorias-solicitadas.md) | 2026-04-20 | Implementação das 3 Melhorias Solicitadas | codificação |
 | [2026-04-20-002](2026-04-20-002-implementacao-completa-do-fluxo-portaria-tcu-no-121-2025.md) | 2026-04-20 | Implementação completa do fluxo Portaria TCU nº 121/2025 com: - Componente React PortariaCard... | codificação |
 | [2026-04-20-003](2026-04-20-003-implementacao-completa-do-fluxo-interativo-visual-react.md) | 2026-04-20 | Implementação completa do fluxo interativo visual (React Flow) integrado ao Home.tsx mantendo... | codificação |
@@ -116,4 +161,4 @@ usuário.
 | [2026-05-22-002](2026-05-22-002-fluxo-expandido-de-7-para-8-etapas-com-40-nos-etapa-0.md) | 2026-05-22 | Fluxo expandido de 7 para 8 etapas com 40+ nós. Etapa 0 (Medidas Administrativas) com 13 nós... | testes |
 | [2026-05-22-003](2026-05-22-003-etapa-0-medidas-administrativas-expandida-com-4-novos-nos.md) | 2026-05-22 | Etapa 0 (Medidas Administrativas) expandida com 4 novos nós: Primeira Diligência (30 dias),... | testes |
 | [2026-05-22-004](2026-05-22-004-layout-do-interactiveflowdiagram-corrigido-legenda-movida.md) | 2026-05-22 | Layout do InteractiveFlowDiagram corrigido: legenda movida de posição fixa (bottom-left) para... | testes |
-| [2026-09-07-001](2026-09-07-001-claude-md-diario-de-bordo-e-skills-de-governanca.md) | 2026-09-07 | CLAUDE.md, Diário de Bordo (com backfill) e Skills de governança | documentação |
+| [2026-09-07-001](2026-09-07-001-claude-md-diario-de-bordo-e-skills-de-governanca.md) | 2026-09-07 | CLAUDE.md, Diário de Bordo (com backfill) e Skills de governança (tcu-bap-landing) | documentação |
