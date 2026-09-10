@@ -1,6 +1,11 @@
 /**
  * SKILL 3: INTEGRAÇÃO COM GOOGLE GEMINI
  * Orquestração de requisições à IA generativa
+ *
+ * Portado do client (client/src/_legacy-siact/skills/skill-quesitos/) pro
+ * servidor na Etapa 4 da unificacao -- unica mudanca funcional e a fonte
+ * da API key (antes VITE_GEMINI_API_KEY no bundle do cliente, agora
+ * GEMINI_API_KEY so no processo do servidor).
  */
 
 import { GoogleGenerativeAI } from '@google/generative-ai';
@@ -17,7 +22,7 @@ import {
  * Configuração padrão do Gemini
  */
 const DEFAULT_CONFIG: GeminiIntegrationConfig = {
-  apiKey: (import.meta as any).env.VITE_GEMINI_API_KEY || '',
+  apiKey: process.env.GEMINI_API_KEY || '',
   model: AIModel.GEMINI_2_0_FLASH,
   temperature: 0.7,                     // Moderado (criatividade + precisão)
   topP: 0.95,
