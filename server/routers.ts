@@ -4,7 +4,6 @@ import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
 import { analysisRouter } from "./routers/analysis";
 import { dashboardRouter } from "./routers/dashboard";
-import { myComputerRouter } from "./routers/mycomputer";
 import { uploadRouter } from "./routers/upload";
 import { quesitosRouter } from "./routers/quesitos";
 import { chatRouter } from "./routers/chat";
@@ -24,7 +23,6 @@ export const appRouter = router({
   }),
   analysis: analysisRouter,
   dashboard: dashboardRouter,
-  mycomputer: myComputerRouter,
   upload: uploadRouter,
   quesitos: quesitosRouter,
   chat: chatRouter,

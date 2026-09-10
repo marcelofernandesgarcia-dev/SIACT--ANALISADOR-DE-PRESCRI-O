@@ -53,10 +53,10 @@ export class MyComputerSyncService {
   private config: MyComputerSyncConfig;
   private syncInterval: NodeJS.Timeout | null = null;
   private readonly defaultConfig: MyComputerSyncConfig = {
-    siactWebUrl: process.env.SIACT_WEB_URL || 'https://baplanding-4wdv8y7a.manus.space',
+    siactWebUrl: process.env.SIACT_WEB_URL,
     apiKey: process.env.SIACT_API_KEY,
     syncInterval: 300000, // 5 minutos
-    autoSync: true,
+    autoSync: false,
     batchSize: 10,
   };
 
@@ -169,6 +169,11 @@ export class MyComputerSyncService {
   startAutoSync(callback?: (result: SyncResult) => void): void {
     if (!this.config.autoSync) {
       console.log('⚠️  Auto-sync desabilitado');
+      return;
+    }
+
+    if (!this.config.siactWebUrl) {
+      console.log('⚠️  Auto-sync não iniciado: SIACT_WEB_URL não configurada');
       return;
     }
 
@@ -292,16 +297,23 @@ export class MyComputerSyncService {
   }
 }
 
-// Exportar instância singleton
+/**
+ * Achado do audit de 10/09/2026 (CLAUDE.md, lacuna "mycomputerSyncService
+ * nunca auditado"): esta instância disparava startAutoSync() só por ser
+ * importada (setInterval infinito) e caía num domínio Manus hardcoded
+ * (baplanding-4wdv8y7a.manus.space, do projeto original, hoje órfão) quando
+ * SIACT_WEB_URL não estava configurada. Corrigido -- autoSync desligado por
+ * padrão, sem fallback de URL, sem efeito colateral no import; quem quiser
+ * essa sincronização precisa chamar startAutoSync() explicitamente com
+ * SIACT_WEB_URL configurada. myComputerRouter (único consumidor) foi
+ * desativado em server/routers.ts por não ter nenhum consumidor no
+ * frontend e expor leitura de arquivo arbitrária sem autenticação -- ver
+ * DIARIO-DE-BORDO.
+ */
 export const myComputerSyncService = new MyComputerSyncService({
-  siactWebUrl: process.env.SIACT_WEB_URL || 'https://baplanding-4wdv8y7a.manus.space',
+  siactWebUrl: process.env.SIACT_WEB_URL,
   apiKey: process.env.SIACT_API_KEY,
   syncInterval: parseInt(process.env.SYNC_INTERVAL || '300000'),
-  autoSync: process.env.AUTO_SYNC !== 'false',
+  autoSync: false,
   batchSize: parseInt(process.env.BATCH_SIZE || '10'),
 });
-
-// Iniciar auto-sync se configurado
-if (process.env.AUTO_SYNC !== 'false') {
-  myComputerSyncService.startAutoSync();
-}

@@ -67,10 +67,19 @@ mascaramento está correto sem conferir (ver Fase 4 da skill
   `gemini-service.ts`), corrigidas no mesmo dia. Não é uma execução
   única e definitiva — rodar de novo a cada mudança relevante em
   chamadas de IA ou fluxo de dado sensível, não só antes de deploy.
-- **`server/services/mycomputerSyncService.ts` e `geminiDesktopService.ts`**:
-  subsistema de sincronização ("MyComputer") ativo (registrado em
-  `server/routers.ts`) mas nunca auditado durante a unificação — não
-  presumir que funciona ou que é seguro sem investigar primeiro.
+- **`myComputerRouter` desativado (10/09/2026)**: o audit encontrou
+  `processLocalPDF`/`processBatchPDFs`/`processComplete` como
+  `publicProcedure` (sem autenticação) aceitando `filePath`/`folderPath`
+  livre, repassado sem validação pra `fs.existsSync`/`fs.readdirSync` em
+  `server/services/localOCRService.ts` — leitura arbitrária de arquivo do
+  servidor, sem nenhum consumidor no frontend. Router removido de
+  `server/routers.ts`; `mycomputerSyncService.ts` também parou de
+  disparar `startAutoSync()` sozinho ao ser importado (rodava um
+  `setInterval` infinito com fallback pra um domínio Manus órfão). Os
+  arquivos (`routers/mycomputer.ts`, `mycomputerSyncService.ts`,
+  `geminiDesktopService.ts`, `localOCRService.ts`) continuam no repo,
+  mas inalcançáveis — não remontar sem antes corrigir a falta de
+  autenticação e validar/restringir os paths aceitos.
 - **`server/_core/llm.ts` (`invokeLLM`, proxy Manus Forge)**: não é mais
   chamado por `analysis.ts`, `chat.ts` nem `quesitos.ts` (todos migrados
   para Gemini direto) — mas o arquivo permanece no repositório e pode
