@@ -17,6 +17,7 @@ import {
   GeminiIntegrationConfig,
   QuesitoType
 } from './types';
+import { sanitizeText } from '../../src/middleware/dataMasking';
 
 /**
  * Configuração padrão do Gemini
@@ -76,28 +77,41 @@ export class GeminiQuesitoGenerator {
 
   /**
    * FASE 2: Construir prompt para geração de quesitos
+   *
+   * Achado do security-review (Etapa 12 da unificação): este prompt
+   * embutia processData/analysisResult/findings brutos (JSON.stringify
+   * direto), sem o mascaramento LGPD que analysisRouter.analyze já
+   * aplica via sanitizeText. Corrigido -- cada bloco de dado do processo
+   * é serializado e depois passado por sanitizeText antes de entrar no
+   * prompt.
    */
   private buildQuesitoPrompt(request: QuesitoGenerationRequest): string {
+    const maskedProcessData = sanitizeText(JSON.stringify(request.processData, null, 2));
+    const maskedAnalysisResult = sanitizeText(JSON.stringify(request.analysisResult, null, 2));
+    const maskedFindings = request.findings
+      ? sanitizeText(request.findings.map((f: any) => `- ${f.description || f.message}`).join('\n'))
+      : undefined;
+
     const basePrompt = `
 Gere ${request.maxQuesitos || 5} quesitos técnicos para análise de prescrição de contas públicas.
 
 CONTEXTO:
-- Processo: ${request.processNumber}
+- Processo: ${sanitizeText(request.processNumber)}
 - Fase: ${request.analysisPhase}
 - Idioma: ${request.language === 'pt-BR' ? 'Português' : 'Inglês'}
 - Tom: ${request.tone || 'formal'}
 
-DADOS DO PROCESSO:
-${JSON.stringify(request.processData, null, 2)}
+DADOS DO PROCESSO (dados sensíveis mascarados conforme LGPD):
+${maskedProcessData}
 
-RESULTADO DA ANÁLISE:
-${JSON.stringify(request.analysisResult, null, 2)}
+RESULTADO DA ANÁLISE (dados sensíveis mascarados conforme LGPD):
+${maskedAnalysisResult}
 
 NORMATIVOS APLICÁVEIS:
 ${request.normativesApplied?.join('\n- ') || 'IN TCU 98/2024, Resolução TCU 344/2022, Portaria 121/2025'}
 
-ACHADOS IDENTIFICADOS:
-${request.findings?.map((f: any) => `- ${f.description || f.message}`).join('\n') || 'Nenhum achado crítico'}
+ACHADOS IDENTIFICADOS (dados sensíveis mascarados conforme LGPD):
+${maskedFindings || 'Nenhum achado crítico'}
 
 ÁREAS DE FOCO:
 ${request.focusAreas?.join('\n- ') || 'Prescrição, Documentação, Compliance'}
