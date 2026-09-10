@@ -1,9 +1,23 @@
 import { useState, useCallback } from 'react';
-import Tesseract from 'tesseract.js';
-import * as pdfjsLib from 'pdfjs-dist';
+import { pdfProcessor } from '@/skills/skill-pdf/pdf-processor';
 
-// Configurar worker do PDF.js
-pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`;
+/**
+ * Hook de OCR/extração de PDF -- reescrito na Etapa 5 da unificação
+ * para envolver client/src/skills/skill-pdf/pdf-processor.ts (o motor
+ * canônico do SIACT, mais recente) em vez de reimplementar
+ * pdfjs-dist/Tesseract.js diretamente aqui.
+ *
+ * Por quê: a versão anterior deste hook calculava a confiança OCR como
+ * um placeholder fixo (`confidence: 0.85`, comentário no código
+ * confirmava "será calculado" -- nunca foi). O pdfProcessor usa a
+ * confiança real retornada pelo Tesseract por página, tem validação
+ * normativa (IN TCU 98/2024, Portaria 121/2025), cache local
+ * (IndexedDB) e log de auditoria.
+ *
+ * A interface pública (OCRResult, OCRProgress, processFiles) foi
+ * mantida idêntica para não exigir mudança em
+ * client/src/components/MultiFileUploader.tsx, que consome este hook.
+ */
 
 export interface OCRResult {
   filename: string;
@@ -24,44 +38,6 @@ export const useOCR = () => {
   const [progress, setProgress] = useState<OCRProgress>({ current: 0, total: 0, status: '' });
   const [error, setError] = useState<string | null>(null);
 
-  /**
-   * Extrai texto de um PDF usando PDF.js
-   */
-  const extractTextFromPDF = useCallback(async (file: File): Promise<string> => {
-    const arrayBuffer = await file.arrayBuffer();
-    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-    
-    let fullText = '';
-    
-    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
-      const page = await pdf.getPage(pageNum);
-      const textContent = await page.getTextContent();
-      const pageText = textContent.items
-        .map((item: any) => item.str)
-        .join(' ');
-      fullText += pageText + '\n';
-    }
-    
-    return fullText;
-  }, []);
-
-  /**
-   * Executa OCR em uma imagem usando Tesseract.js
-   */
-  const performOCR = useCallback(async (imageData: string | File): Promise<string> => {
-    const worker = await Tesseract.createWorker('por');
-    
-    try {
-      const result = await worker.recognize(imageData);
-      return result.data.text;
-    } finally {
-      await worker.terminate();
-    }
-  }, []);
-
-  /**
-   * Processa múltiplos arquivos PDF/imagem
-   */
   const processFiles = useCallback(async (files: File[]): Promise<OCRResult[]> => {
     setIsProcessing(true);
     setError(null);
@@ -71,46 +47,29 @@ export const useOCR = () => {
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
-      
+
       try {
-        setProgress({
-          current: i + 1,
-          total: files.length,
-          status: `Processando ${file.name}...`,
+        const result = await pdfProcessor.processPDF(file, (msg) => {
+          setProgress({ current: i + 1, total: files.length, status: msg });
         });
 
-        let text = '';
-        let pages = 0;
+        if (result.data) {
+          const confidence = result.data.metaData.qualityScore > 0
+            ? result.data.metaData.qualityScore / 100
+            : (result.data.extractedFields.reduce((sum, f) => sum + f.confidence, 0) /
+                Math.max(result.data.extractedFields.length, 1)) / 100;
 
-        if (file.type === 'application/pdf') {
-          // Tentar extrair texto nativo primeiro
-          text = await extractTextFromPDF(file);
-          const arrayBuffer = await file.arrayBuffer();
-          const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-          pages = pdf.numPages;
-
-          // Se texto nativo for vazio ou muito pequeno, usar OCR
-          if (text.trim().length < 100) {
-            setProgress({
-              current: i + 1,
-              total: files.length,
-              status: `OCR em ${file.name}...`,
-            });
-            text = await performOCR(file);
-          }
-        } else if (file.type.startsWith('image/')) {
-          // Para imagens, usar OCR direto
-          text = await performOCR(file);
-          pages = 1;
+          results.push({
+            filename: file.name,
+            text: result.data.rawText,
+            confidence,
+            pages: result.data.metaData.pageCount,
+            language: 'pt',
+          });
+        } else {
+          const errorMsg = result.errors.map(e => e.message).join('; ') || 'Falha ao processar arquivo';
+          setError(`Erro ao processar ${file.name}: ${errorMsg}`);
         }
-
-        results.push({
-          filename: file.name,
-          text: text.trim(),
-          confidence: 0.85, // Placeholder - será calculado com base em caracteres reconhecidos
-          pages,
-          language: 'pt',
-        });
       } catch (err) {
         const errorMsg = err instanceof Error ? err.message : 'Erro desconhecido';
         setError(`Erro ao processar ${file.name}: ${errorMsg}`);
@@ -120,7 +79,7 @@ export const useOCR = () => {
 
     setIsProcessing(false);
     return results;
-  }, [extractTextFromPDF, performOCR]);
+  }, []);
 
   return {
     processFiles,
