@@ -27,9 +27,10 @@ Bordo único. Onde as duas linhas de commits caem na mesma data, as
 entradas do `tcu-bap-landing` mantiveram sua numeração original e as do
 `SIACT--ANALISADOR-DE-PRESCRI-O` foram numeradas em sequência a partir daí
 — a ordem entre as duas não reflete necessariamente o horário real de cada
-commit, só a ordem interna de cada projeto foi preservada. Ver
-`DIARIO-DE-BORDO` a partir de 2026-09-09 para o registro da unificação em
-si (Etapas do plano de unificação).
+commit, só a ordem interna de cada projeto foi preservada. Ver a entrada
+[2026-09-10-001](2026-09-10-001-unificacao-de-siact-e-tcu-bap-landing-num-so-repositorio.md)
+(tipo `marco`) para o registro consolidado das 17 etapas do plano de
+unificação em si.
 
 **Nota sobre o backfill do `tcu-bap-landing` (07/09/2026):** as 87 entradas
 de 2026-03-27 a 2026-05-22 foram registradas retroativamente nesta data,
@@ -162,3 +163,4 @@ da unificação.
 | [2026-05-22-003](2026-05-22-003-etapa-0-medidas-administrativas-expandida-com-4-novos-nos.md) | 2026-05-22 | Etapa 0 (Medidas Administrativas) expandida com 4 novos nós: Primeira Diligência (30 dias),... | testes |
 | [2026-05-22-004](2026-05-22-004-layout-do-interactiveflowdiagram-corrigido-legenda-movida.md) | 2026-05-22 | Layout do InteractiveFlowDiagram corrigido: legenda movida de posição fixa (bottom-left) para... | testes |
 | [2026-09-07-001](2026-09-07-001-claude-md-diario-de-bordo-e-skills-de-governanca.md) | 2026-09-07 | CLAUDE.md, Diário de Bordo (com backfill) e Skills de governança (tcu-bap-landing) | documentação |
+| [2026-09-10-001](2026-09-10-001-unificacao-de-siact-e-tcu-bap-landing-num-so-repositorio.md) | 2026-09-10 | Unificação de SIACT--ANALISADOR-DE-PRESCRI-O e tcu-bap-landing num só repositório | marco |
