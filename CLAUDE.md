@@ -80,11 +80,13 @@ mascaramento está correto sem conferir (ver Fase 4 da skill
   `geminiDesktopService.ts`, `localOCRService.ts`) continuam no repo,
   mas inalcançáveis — não remontar sem antes corrigir a falta de
   autenticação e validar/restringir os paths aceitos.
-- **`server/_core/llm.ts` (`invokeLLM`, proxy Manus Forge)**: não é mais
-  chamado por `analysis.ts`, `chat.ts` nem `quesitos.ts` (todos migrados
-  para Gemini direto) — mas o arquivo permanece no repositório e pode
-  ainda ser usado por rotas não revisadas. Confirmar antes de presumir
-  que o Forge foi eliminado por completo.
+- **`server/_core/llm.ts` (`invokeLLM`, proxy Manus Forge) — confirmado
+  morto em 10/09/2026**: busca por `from ['"].*llm['"]` no repo inteiro
+  não achou nenhum import do arquivo (as duas únicas menções a
+  `invokeLLM` fora dele são comentários históricos em `analysis.ts` e
+  `AIChatBox.tsx`, não chamadas reais). Arquivo mantido no repositório
+  (não hardcoda segredo, só lê `ENV.BUILT_IN_FORGE_API_URL`/`_API_KEY`),
+  mas confirmado sem nenhuma rota o chamando.
 - **`xlsx@0.18.5`**: vulnerabilidade alta conhecida, sem correção
   disponível no npm registry. Neste repositório o uso é só de escrita
   (`client/src/skills/skill-exportacao/excel-exporter.ts` gera arquivo de
