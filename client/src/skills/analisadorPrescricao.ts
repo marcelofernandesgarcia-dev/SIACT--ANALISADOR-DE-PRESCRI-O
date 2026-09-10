@@ -1,6 +1,8 @@
-import { ProcessData, ProcessEvent, AnalysisStepResult, AnalysisStatus, FinalAnalysis, EventType } from '../types';
-import { TCU_CONFIG } from '../constants';
-import { calculateDaysBetween, calculateYearsBetween, validateProcessData, validatePrescription } from '../src/skills/skill-prescricao';
+import { ProcessData, ProcessEvent, AnalysisStepResult, AnalysisStatus, FinalAnalysis, EventType } from '../_legacy-siact/types';
+import { TCU_CONFIG } from '../_legacy-siact/constants';
+import { calculateDaysBetween, calculateYearsBetween } from './skill-prescricao/timeline';
+import { validateProcessData } from './skill-prescricao/validation';
+import { validatePrescription } from './skill-prescricao/validator';
 
 // Helper to parse date strings (YYYY-MM-DD)
 const parseDate = (dateStr: string): Date => {
