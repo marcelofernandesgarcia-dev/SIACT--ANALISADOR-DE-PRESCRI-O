@@ -406,20 +406,6 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Auto-scroll to FAQ on page load */}
-      <script>
-        {`
-          if (typeof window !== 'undefined' && window.location.hash === '') {
-            const faqSection = document.getElementById('faq');
-            if (faqSection) {
-              setTimeout(() => {
-                faqSection.scrollIntoView({ behavior: 'smooth' });
-              }, 500);
-            }
-          }
-        `}
-      </script>
-
       {/* CONSULT MODAL */}
       {showConsultModal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">

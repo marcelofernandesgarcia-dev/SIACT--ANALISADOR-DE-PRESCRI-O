@@ -330,7 +330,7 @@ export function AnalysisUploader({ onAnalysisComplete }: AnalysisUploaderProps) 
               Formatos suportados: PDF, DOCX, DOC, TXT, HTML
             </p>
             <p className="text-sm text-gray-500">
-              Até 90MB por arquivo, até 15 arquivos (sem limite total)
+              Até {UPLOAD_CONFIG.maxSizePerFile / 1024 / 1024}MB por arquivo, até {UPLOAD_CONFIG.maxFiles} arquivos
             </p>
           </div>
 
