@@ -9,6 +9,7 @@ interface UploadedFile {
   size: number;
   type: string;
   progress: number;
+  file: File;
 }
 
 export function MultiFileUpload() {
@@ -49,6 +50,7 @@ export function MultiFileUpload() {
       size: file.size,
       type: file.type,
       progress: 0,
+      file,
     }));
 
     setFiles((prev) => [...prev, ...uploadedFiles].slice(0, config?.maxFiles || 15));
@@ -62,32 +64,26 @@ export function MultiFileUpload() {
     if (files.length === 0) return;
 
     try {
+      // Bug corrigido na Etapa 5 da unificação: o File real de cada
+      // item é guardado no próprio estado (addFiles acima) em vez de
+      // ser re-procurado depois em fileInputRef.current.files -- essa
+      // busca só cobria a seleção mais recente do <input>, perdendo
+      // qualquer arquivo vindo de drag-and-drop ou de uma seleção
+      // anterior (o FileList nativo não acumula entre interações).
       const fileObjects = await Promise.all(
-        files.map(async (file) => {
-          const input = fileInputRef.current;
-          if (!input?.files) return null;
-
-          const actualFile = Array.from(input.files).find(
-            (f) => f.name === file.name
-          );
-          if (!actualFile) return null;
-
-          const buffer = await actualFile.arrayBuffer();
+        files.map(async (uploaded) => {
+          const buffer = await uploaded.file.arrayBuffer();
           return {
-            name: actualFile.name,
-            size: actualFile.size,
-            type: actualFile.type,
+            name: uploaded.file.name,
+            size: uploaded.file.size,
+            type: uploaded.file.type,
             buffer: new Uint8Array(buffer),
           };
         })
       );
 
-      const validFiles = fileObjects.filter(
-        (f) => f !== null
-      ) as typeof fileObjects;
-
       await uploadMutation.mutateAsync({
-        files: validFiles as any,
+        files: fileObjects as any,
       });
     } catch (error) {
       console.error("Erro no upload:", error);

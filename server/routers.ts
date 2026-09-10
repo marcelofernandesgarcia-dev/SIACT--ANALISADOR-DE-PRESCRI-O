@@ -6,8 +6,6 @@ import { analysisRouter } from "./routers/analysis";
 import { dashboardRouter } from "./routers/dashboard";
 import { myComputerRouter } from "./routers/mycomputer";
 import { uploadRouter } from "./routers/upload";
-import { uploadChunkedRouter } from "./routers/uploadChunked";
-import { batchRouter } from "./routers/batch";
 import { quesitosRouter } from "./routers/quesitos";
 import { chatRouter } from "./routers/chat";
 
@@ -28,8 +26,6 @@ export const appRouter = router({
   dashboard: dashboardRouter,
   mycomputer: myComputerRouter,
   upload: uploadRouter,
-  uploadChunked: uploadChunkedRouter,
-  batch: batchRouter,
   quesitos: quesitosRouter,
   chat: chatRouter,
 });

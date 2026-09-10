@@ -1,4 +1,4 @@
-import { MultipleFileUpload } from "@/components/MultipleFileUpload";
+import { MultiFileUpload } from "@/components/MultiFileUpload";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { AlertCircle, CheckCircle2, FileText } from "lucide-react";
@@ -63,7 +63,7 @@ export function BatchAnalysisPage() {
 
         {/* Main Content */}
         <Card className="p-8 bg-white shadow-lg">
-          <MultipleFileUpload />
+          <MultiFileUpload />
         </Card>
 
         {/* Supported Formats */}
@@ -88,24 +88,17 @@ export function BatchAnalysisPage() {
           <Card className="p-6">
             <h3 className="font-semibold text-gray-900 mb-3">Funcionalidades</h3>
             <ul className="space-y-2 text-sm text-gray-600">
-              <li>✅ Seleção com checkboxes</li>
               <li>✅ Drag-and-drop</li>
-              <li>✅ Progresso individual</li>
-              <li>✅ Progresso total</li>
-              <li>✅ Sincronização automática</li>
-              <li>✅ Histórico de processamento</li>
+              <li>✅ Validação de tipo e tamanho (servidor)</li>
+              <li>✅ Envio em lote com status de sucesso/erro</li>
             </ul>
           </Card>
 
           <Card className="p-6">
-            <h3 className="font-semibold text-gray-900 mb-3">Benefícios</h3>
+            <h3 className="font-semibold text-gray-900 mb-3">Limites</h3>
             <ul className="space-y-2 text-sm text-gray-600">
               <li>⚡ Até 15 arquivos por vez</li>
-              <li>📊 Progresso em tempo real</li>
-              <li>🔒 Privacidade com Manus Desktop</li>
-              <li>📈 Dashboard automático</li>
-              <li>🎯 Análise de prescrição</li>
-              <li>🛡️ Mascaramento LGPD</li>
+              <li>📦 100MB no total, 50MB por arquivo</li>
             </ul>
           </Card>
         </div>
@@ -119,22 +112,19 @@ export function BatchAnalysisPage() {
               arquivos para a área de upload
             </li>
             <li>
-              <span className="font-semibold">2.</span> Selecione os arquivos
-              que deseja processar
+              <span className="font-semibold">2.</span> Confira a lista e o
+              tamanho total exibidos
             </li>
             <li>
-              <span className="font-semibold">3.</span> Clique em "Processar"
-              para iniciar a análise
-            </li>
-            <li>
-              <span className="font-semibold">4.</span> Acompanhe o progresso
-              em tempo real
-            </li>
-            <li>
-              <span className="font-semibold">5.</span> Resultados aparecem
-              automaticamente no Dashboard
+              <span className="font-semibold">3.</span> Clique em "Enviar"
+              para validar e enviar o lote ao servidor
             </li>
           </ol>
+          <p className="text-xs text-gray-500 mt-3">
+            Este envio valida e armazena temporariamente os arquivos no
+            servidor -- a análise de prescrição em lote a partir deles ainda
+            não está conectada (ver plano de melhorias).
+          </p>
         </Card>
       </div>
     </div>
