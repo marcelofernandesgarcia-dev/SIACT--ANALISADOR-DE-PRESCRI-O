@@ -1,0 +1,157 @@
+# CLAUDE.md — SIACT: Analisador de Prescrição
+
+Diretrizes operacionais persistentes para quem (ou qual IA) trabalhar
+neste repositório. Isto documenta **como o trabalho é feito aqui**, não
+o que o sistema faz (ver `README.md`) nem o histórico do que já foi
+feito (ver `DIARIO-DE-BORDO/`).
+
+## Origem: unificação de dois repositórios (09/2026)
+
+Este repositório nasceu da unificação de dois projetos até então
+separados sobre o mesmo tema (prescrição em processos do TCU, Banco de
+Arquivamentos por Prescrição — BAP): o `tcu-bap-landing` (landing
+institucional, com um analisador completo embutido e depois desligado do
+roteamento) e o `SIACT--ANALISADOR-DE-PRESCRI-O` original (app gerado via
+Google AI Studio, nome que este repositório manteve). Os dois históricos
+de Git foram preservados via `git subtree` — todos os commits originais
+de ambos continuam rastreáveis via `git log`. Ver `DIARIO-DE-BORDO/README.md`
+para o detalhamento completo e `_import-tcu-bap-landing/CLAUDE.md` (se
+ainda presente) para o `CLAUDE.md` original do lado tcu-bap-landing.
+
+**Não presumir que a unificação eliminou toda duplicação ou lacuna** —
+várias decisões de reconciliação (qual UI vence, qual lógica é canônica)
+foram tomadas etapa por etapa e estão registradas no Diário de Bordo de
+09/2026 em diante; consultar antes de "corrigir" algo que pareça
+inconsistente sem checar se já foi uma decisão deliberada.
+
+## Stack (referência rápida)
+
+React 19 + Vite 7 + Express + tRPC + Drizzle ORM + MySQL2, gerenciador de
+pacotes **pnpm** (não npm — `package-lock.json` não é mais gerado).
+Entrypoint único do servidor: `server/_core/index.ts` (Vite em modo
+middleware no mesmo processo — não há mais split frontend/backend em
+processos separados). IA: Google Gemini (`@google/generative-ai`),
+chamada **só a partir do servidor** desde a unificação (analysis, chat e
+geração de quesitos técnicos). OCR: Tesseract.js no navegador via
+`client/src/skills/skill-pdf/`, com cache local (IndexedDB) e validação
+contra as normas do TCU.
+
+## Regra de ouro: nunca fabricar dado
+
+Prazos de prescrição, valores/limites de BAP e qualquer indicador exibido
+vêm de cálculo real (`client/src/skills/skill-prescricao/`,
+`client/src/skills/analisadorPrescricao.ts`) ou de extração real via
+Gemini — nunca de suposição. Se um campo não foi calculado ainda pelo
+pipeline real, dizer isso explicitamente na tela (ver exemplo em
+`client/src/lib/conclusionExtractor.ts`, que rotula a elegibilidade BAP
+como "estimativa preliminar" em vez de uma resposta definitiva que o
+sistema não calcula de verdade ainda).
+
+## Dado sensível — LGPD é o núcleo da funcionalidade, não um detalhe
+
+Este projeto processa documentos reais de Tomada de Contas Especial (TCE)
+e mascara dado sensível antes de qualquer envio a serviço externo
+(Gemini). A implementação canônica de mascaramento é
+`server/src/middleware/dataMasking.ts::sanitizeText` (usada por
+`server/routers/analysis.ts`) — não reintroduzir uma segunda
+implementação de regex de mascaramento; se precisar ajustar a lógica,
+ajustar ali. Mudança nessa lógica exige cuidado redobrado — testar com
+documento de exemplo antes de considerar pronto, nunca assumir que o
+mascaramento está correto sem conferir (ver Fase 4 da skill
+`verificacao-pre-commit`).
+
+## Lacunas conhecidas (não presumir que estão resolvidas)
+
+- **Prescrição intercorrente**: o cálculo considera só o hiato desde o
+  último evento da timeline, não todos os hiatos entre eventos
+  sucessivos (a regra real do TCU). Ver comentário em
+  `client/src/skills/skill-prescricao/validator.ts`.
+- **`security-review`**: nunca rodado neste repositório nem no
+  `tcu-bap-landing` original — pendência formal, rodar antes de qualquer
+  deploy real.
+- **`server/services/mycomputerSyncService.ts` e `geminiDesktopService.ts`**:
+  subsistema de sincronização ("MyComputer") ativo (registrado em
+  `server/routers.ts`) mas nunca auditado durante a unificação — não
+  presumir que funciona ou que é seguro sem investigar primeiro.
+- **`server/_core/llm.ts` (`invokeLLM`, proxy Manus Forge)**: não é mais
+  chamado por `analysis.ts`, `chat.ts` nem `quesitos.ts` (todos migrados
+  para Gemini direto) — mas o arquivo permanece no repositório e pode
+  ainda ser usado por rotas não revisadas. Confirmar antes de presumir
+  que o Forge foi eliminado por completo.
+- **`xlsx@0.18.5`**: vulnerabilidade alta conhecida, sem correção
+  disponível no npm registry. Neste repositório o uso é só de escrita
+  (`client/src/skills/skill-exportacao/excel-exporter.ts` gera arquivo de
+  saída, nunca lê upload de planilha de usuário) — risco avaliado como
+  baixo por esse motivo. Reabrir como urgente se o uso mudar.
+- **Upload em lote → análise**: `client/src/pages/BatchAnalysis.tsx`
+  valida e envia arquivos ao servidor, mas não há ainda conexão entre
+  esse envio e o pipeline de análise de prescrição — puramente upload por
+  ora.
+- **Trilha de auditoria institucional**: `skill-audit/audit-core.ts`
+  calcula compliance de verdade, mas guarda a trilha (`auditLogs`) só em
+  memória da instância — perdida a cada reload. Não há ainda tabela no
+  banco real para isso.
+
+## Banco de dados — credenciais reais, dado real
+
+O `DATABASE_URL` deste projeto (quando configurado) aponta para um banco
+com dado real, não um ambiente de teste. Qualquer migração de schema
+(`pnpm run db:push`, que roda `drizzle-kit generate && drizzle-kit
+migrate`) é tratada como potencialmente destrutiva — nunca rodar sem
+confirmação explícita do usuário a cada vez, mesmo que pareça óbvio.
+`server/db.ts` já trata a ausência de `DATABASE_URL` graciosamente (modo
+degradado) — não é preciso banco real pra rodar o app localmente.
+
+## Antes de investigar um relato de bug/ajuste
+
+Rodar a Skill `registro-de-solicitacoes` (transversal, em
+`~/.claude/skills/`) **antes** de começar a investigar qualquer relato de
+"não ficou como pedi", print de erro, ou pedido de ajuste em algo que já
+foi mexido antes — evita reinvestigar do zero um problema já resolvido.
+
+## Diário de bordo é obrigatório
+
+Todo marco (análise de necessidade, design, codificação, teste,
+documentação) combinado com o usuário precisa de uma entrada em
+`DIARIO-DE-BORDO/` — não é preciso registrar todo commit pequeno. Regras
+completas em `DIARIO-DE-BORDO/README.md`; use a Skill `diario-de-bordo`
+para criar a entrada, atualizar o índice e (quando o usuário já validou o
+conteúdo) commitar.
+
+## Antes de commitar
+
+Rodar a Skill `verificacao-pre-commit` (`pnpm run check`, `pnpm test`
+quando aplicável, checagem visual em aba nova do navegador — mobile
+sempre obrigatório pra mudança de UI).
+
+## Ações que exigem confirmação explícita separada
+
+Peça validação explícita do usuário antes de, mesmo que pareça óbvio:
+
+- Rodar `pnpm run db:push` — migração de schema, banco com dado real,
+  pode ser destrutiva.
+- Qualquer mudança na lógica de mascaramento LGPD ou nos campos
+  extraídos de documento de TCE — dado sensível real pode estar em jogo.
+- Arquivar, reativar rota, ou mudar a decisão já tomada de qual UI/lógica
+  é canônica entre as reconciliadas na unificação (ver Diário de Bordo de
+  09/2026) sem antes confirmar que a decisão mudou de verdade.
+- "Limpar" os arquivos de documentação solta na raiz herdados do
+  `tcu-bap-landing` (`ANALISE_*.md`, `GUIA_*.md`, `PROPOSTA_*.md`, etc.) —
+  são artefatos de trabalho anterior, não lixo por padrão.
+- Planos de várias etapas: reportar e pedir "prossiga" a cada etapa, não
+  encadear tudo de uma vez, salvo instrução explícita em contrário.
+
+## Convenções de commit
+
+- Mensagem objetiva sobre o "porquê", trailer `Co-Authored-By: Claude
+  Sonnet 5 <noreply@anthropic.com>`.
+- Nunca `--no-verify`, nunca `git add -A`/`git add .` sem revisar o que
+  entrou — listar arquivos explicitamente quando possível.
+- Nunca commitar sem o usuário ter validado a mudança em si.
+
+## Cofre Obsidian "Cerebro"
+
+Diferente de outros projetos DTPAR/SIACT, este repositório ainda não tem
+nota própria no cofre Obsidian "Cerebro" — se uma for criada, documentar
+aqui o caminho e o protocolo de manutenção, seguindo o padrão já usado em
+`Consultoria-de-Bolso---MROSC-SIACT-` e `GESTAO-DE-PARCERIAS-TRANSFEREGOV`.
