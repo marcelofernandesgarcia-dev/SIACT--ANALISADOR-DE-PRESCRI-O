@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useLocation } from 'wouter';
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ChevronRight, FileText, AlertTriangle, CheckCircle2, Clock, DollarSign, Users, BookOpen, X, Download, Mail, ExternalLink, Headphones, Play } from "lucide-react";
@@ -244,6 +245,7 @@ const faqData = {
 };
 
 export default function Home() {
+  const [, setLocation] = useLocation();
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [showConsultModal, setShowConsultModal] = useState(false);
   const [showDocsModal, setShowDocsModal] = useState(false);
@@ -268,6 +270,13 @@ export default function Home() {
             <a href="#timeline" className="text-sm text-slate-600 hover:text-blue-700">Timeline</a>
             <a href="#processo" className="text-sm text-slate-600 hover:text-blue-700">Processo</a>
             <a href="#faq" className="text-sm text-slate-600 hover:text-blue-700">FAQ</a>
+            <Button
+              onClick={() => setLocation("/analisador")}
+              className="bg-blue-700 hover:bg-blue-800 text-white"
+              size="sm"
+            >
+              Analisador de Prescrição
+            </Button>
           </div>
         </div>
       </nav>
@@ -303,9 +312,16 @@ export default function Home() {
             </p>
             
             <div className="flex flex-col sm:flex-row gap-4">
-              <Button 
+              <Button
+                onClick={() => setLocation("/analisador")}
+                className="bg-green-600 hover:bg-green-700 text-white px-6 py-3 text-base font-semibold"
+              >
+                Acessar o Analisador de Prescrição
+                <ChevronRight className="w-4 h-4 ml-1" />
+              </Button>
+              <Button
                 onClick={() => setShowDocsModal(true)}
-                variant="outline" 
+                variant="outline"
                 className="border-white text-white hover:bg-white/10 px-6 py-3 text-base"
               >
                 Documentos Normativos
