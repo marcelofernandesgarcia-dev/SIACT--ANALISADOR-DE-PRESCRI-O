@@ -1,6 +1,6 @@
 import React from 'react';
 import { BookOpen, Clock, Scale, AlertTriangle, CheckCircle2, RotateCcw, Info, ArrowRight, Calendar } from 'lucide-react';
-import { motion } from 'motion/react';
+import { motion } from 'framer-motion';
 
 interface BAPGuideCardProps {
   onOpenFullGuide: () => void;
