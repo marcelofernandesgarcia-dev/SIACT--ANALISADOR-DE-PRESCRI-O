@@ -6,10 +6,8 @@ import { useState } from 'react';
 import { AnalysisUploader } from '@/components/AnalysisUploader';
 import { AnalysisResults } from '@/components/AnalysisResults';
 import { AnalysisConclusions } from '@/components/AnalysisConclusions';
-import { MultiFileUploader } from '@/components/MultiFileUploader';
 import { Card } from '@/components/ui/card';
-import { AlertCircle, FileText } from 'lucide-react';
-import { OCRResult } from '@/hooks/useOCR';
+import { AlertCircle } from 'lucide-react';
 import { mapBackendAnalysisToFrontend } from '@/lib/analysisMapper';
 import { extractConclusions } from '@/lib/conclusionExtractor';
 
@@ -17,14 +15,12 @@ export function Analyzer() {
   const [analysisResult, setAnalysisResult] = useState<any>(null);
   const [conclusions, setConclusions] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [ocrResults, setOcrResults] = useState<OCRResult[]>([]);
-  const [showOCRUploader, setShowOCRUploader] = useState(false);
 
   const handleAnalysisComplete = (result: any) => {
     try {
       const mappedResult = mapBackendAnalysisToFrontend(result);
       setAnalysisResult(mappedResult);
-      
+
       // Extrair conclusões da análise
       try {
         const extractedConclusions = extractConclusions(result);
@@ -36,14 +32,6 @@ export function Analyzer() {
       console.error('Erro ao mapear análise:', error);
       setAnalysisResult(result);
     }
-  };
-
-  const handleFilesProcessed = (results: OCRResult[]) => {
-    setOcrResults(results);
-    // Combinar textos extraídos e enviar para análise
-    const combinedText = results.map(r => `\n=== ${r.filename} ===\n${r.text}`).join('\n');
-    // TODO: Enviar para análise
-    console.log('OCR Results:', results);
   };
 
   return (
@@ -132,16 +120,14 @@ export function Analyzer() {
               </h3>
               <div className="space-y-3 text-sm text-gray-700">
                 <p>
-                  <strong>Versão:</strong> Prototipo v0.1 (Desenvolvimento Local)
+                  <strong>Status:</strong> <span className="text-amber-600 font-semibold">Em desenvolvimento</span>
                 </p>
                 <p>
-                  <strong>Status:</strong> <span className="text-green-600 font-semibold">Operacional</span>
+                  <strong>IA utilizada:</strong> Google Gemini (extração de campos estruturados)
                 </p>
                 <p>
-                  <strong>Modo:</strong> Testes Locais Exclusivos
-                </p>
-                <p>
-                  <strong>Dados:</strong> Não compartilhados com IA pública
+                  <strong>Dados:</strong> Texto mascarado (CPF/CNPJ/email/telefone) antes de ser enviado à IA -- não é
+                  correto afirmar que nada é compartilhado com serviço externo
                 </p>
               </div>
             </Card>

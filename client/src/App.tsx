@@ -7,6 +7,7 @@ import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
 import Glossary from "./pages/Glossary";
 import Contact from "./pages/Contact";
+import { Analyzer } from "./pages/Analyzer";
 
 function Router() {
   // make sure to consider if you need authentication for certain routes
@@ -17,6 +18,7 @@ function Router() {
       <Route path={"glossary"} component={Glossary} />
       <Route path={"/contato"} component={Contact} />
       <Route path={"contact"} component={Contact} />
+      <Route path={"/analisador"} component={Analyzer} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />
