@@ -1,18 +1,24 @@
 /**
  * SIACT Analisador - Componente de Upload e Análise
  * Permite upload de múltiplos PDFs/documentos para análise de prescrição
- * Suporta até 90MB por arquivo, até 15 arquivos (sem limite total)
- * Integração com Manus Desktop para arquivos > 90MB
+ * Suporta até 100MB por arquivo (limite real do multer em
+ * server/routes/analyze.ts), até 15 arquivos
  * Ordenação cronológica por ano e volume
  * Barra de progresso individual para cada arquivo
+ *
+ * Etapa 5 da unificação: removida a ramificação "Manus Desktop" pra
+ * arquivos > 90MB -- era inteiramente simulada (uploadFileManusDesktop
+ * só fazia setTimeout + progresso falso, nunca enviava nada de verdade)
+ * e o limiar de 90MB nem correspondia ao limite real do backend (100MB
+ * por arquivo). Todo arquivo agora passa pelo mesmo caminho real
+ * (uploadFile, POST /api/analyze).
  */
 
 import { useState, useRef, useMemo } from 'react';
-import { Upload, FileText, AlertCircle, CheckCircle, Loader, X, HardDrive } from 'lucide-react';
+import { Upload, FileText, AlertCircle, CheckCircle, Loader, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { ManusDesktopIndicator } from '@/components/ManusDesktopIndicator';
 import { FileProgressBar, FileProgress } from '@/components/FileProgressBar';
 
 interface AnalysisUploaderProps {
@@ -21,7 +27,7 @@ interface AnalysisUploaderProps {
 
 // Configuração de limites
 const UPLOAD_CONFIG = {
-  maxSizePerFile: 90 * 1024 * 1024, // 90MB por arquivo
+  maxSizePerFile: 100 * 1024 * 1024, // 100MB por arquivo (limite real do multer no backend)
   maxFiles: 15,
   supportedFormats: [
     'application/pdf',
@@ -92,7 +98,6 @@ const groupFilesByYear = (fileList: File[]): Record<number, File[]> => {
 
 export function AnalysisUploader({ onAnalysisComplete }: AnalysisUploaderProps) {
   const [files, setFiles] = useState<File[]>([]);
-  const [largeFiles, setLargeFiles] = useState<File[]>([]); // Arquivos > 90MB para Manus Desktop
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -101,11 +106,9 @@ export function AnalysisUploader({ onAnalysisComplete }: AnalysisUploaderProps) 
 
   // Ordenar arquivos cronologicamente
   const sortedFiles = useMemo(() => sortFilesCronologically(files), [files]);
-  const sortedLargeFiles = useMemo(() => sortFilesCronologically(largeFiles), [largeFiles]);
 
   // Agrupar por ano
   const filesByYear = useMemo(() => groupFilesByYear(sortedFiles), [sortedFiles]);
-  const largeFilesByYear = useMemo(() => groupFilesByYear(sortedLargeFiles), [sortedLargeFiles]);
 
   // Gerar ID único para arquivo
   const generateFileId = (file: File): string => {
@@ -117,7 +120,6 @@ export function AnalysisUploader({ onAnalysisComplete }: AnalysisUploaderProps) 
     if (selectedFiles.length === 0) return;
 
     const validFiles: File[] = [];
-    const validLargeFiles: File[] = [];
     const errors: string[] = [];
 
     // Validar cada arquivo
@@ -128,16 +130,17 @@ export function AnalysisUploader({ onAnalysisComplete }: AnalysisUploaderProps) 
         continue;
       }
 
-      // Separar por tamanho
+      // Verificar tamanho (limite real do backend)
       if (file.size > UPLOAD_CONFIG.maxSizePerFile) {
-        validLargeFiles.push(file);
-      } else {
-        validFiles.push(file);
+        errors.push(`${file.name}: Excede o limite de ${UPLOAD_CONFIG.maxSizePerFile / 1024 / 1024}MB por arquivo`);
+        continue;
       }
+
+      validFiles.push(file);
     }
 
     // Verificar limite de arquivos
-    const totalFiles = files.length + largeFiles.length + validFiles.length + validLargeFiles.length;
+    const totalFiles = files.length + validFiles.length;
     if (totalFiles > UPLOAD_CONFIG.maxFiles) {
       errors.push(`Máximo de ${UPLOAD_CONFIG.maxFiles} arquivos excedido`);
       setError(errors.join('\n'));
@@ -146,7 +149,7 @@ export function AnalysisUploader({ onAnalysisComplete }: AnalysisUploaderProps) 
 
     // Inicializar progresso para novos arquivos
     const newProgress = new Map(fileProgress);
-    for (const file of [...validFiles, ...validLargeFiles]) {
+    for (const file of validFiles) {
       const fileId = generateFileId(file);
       newProgress.set(fileId, {
         fileId,
@@ -161,17 +164,15 @@ export function AnalysisUploader({ onAnalysisComplete }: AnalysisUploaderProps) 
 
     // Adicionar arquivos
     setFiles([...files, ...validFiles]);
-    setLargeFiles([...largeFiles, ...validLargeFiles]);
     setError(errors.length > 0 ? errors.join('\n') : null);
   };
 
   const removeFile = (fileName: string) => {
     setFiles(files.filter(f => f.name !== fileName));
-    setLargeFiles(largeFiles.filter(f => f.name !== fileName));
   };
 
   const handleUpload = async () => {
-    if (files.length === 0 && largeFiles.length === 0) {
+    if (files.length === 0) {
       setError('Selecione pelo menos um arquivo');
       return;
     }
@@ -181,21 +182,13 @@ export function AnalysisUploader({ onAnalysisComplete }: AnalysisUploaderProps) 
     setSuccess(null);
 
     try {
-      // Processar arquivos normais
       for (const file of files) {
         const fileId = generateFileId(file);
         await uploadFile(file, fileId);
       }
 
-      // Processar arquivos grandes (Manus Desktop)
-      for (const file of largeFiles) {
-        const fileId = generateFileId(file);
-        await uploadFileManusDesktop(file, fileId);
-      }
-
-      setSuccess(`${files.length + largeFiles.length} arquivo(s) processado(s) com sucesso`);
+      setSuccess(`${files.length} arquivo(s) processado(s) com sucesso`);
       setFiles([]);
-      setLargeFiles([]);
       setFileProgress(new Map());
     } catch (err) {
       setError(`Erro ao processar arquivos: ${err}`);
@@ -301,49 +294,6 @@ export function AnalysisUploader({ onAnalysisComplete }: AnalysisUploaderProps) 
     }
   };
 
-  const uploadFileManusDesktop = async (file: File, fileId: string) => {
-    // Simular processamento via Manus Desktop
-    setFileProgress(prev => {
-      const updated = new Map(prev);
-      const progress = updated.get(fileId);
-      if (progress) {
-        progress.status = 'uploading';
-        progress.startTime = Date.now();
-      }
-      return updated;
-    });
-
-    // Simular progresso
-    const progressInterval = setInterval(() => {
-      setFileProgress(prev => {
-        const updated = new Map(prev);
-        const progress = updated.get(fileId);
-        if (progress && progress.status === 'uploading') {
-          const increment = Math.random() * 10;
-          progress.progress = Math.min(progress.progress + increment, 95);
-          progress.uploadedBytes = Math.floor((progress.progress / 100) * file.size);
-        }
-        return updated;
-      });
-    }, 300);
-
-    // Simular delay de processamento
-    await new Promise(resolve => setTimeout(resolve, 3000));
-    clearInterval(progressInterval);
-
-    // Marcar como concluído
-    setFileProgress(prev => {
-      const updated = new Map(prev);
-      const progress = updated.get(fileId);
-      if (progress) {
-        progress.status = 'completed';
-        progress.progress = 100;
-        progress.uploadedBytes = file.size;
-      }
-      return updated;
-    });
-  };
-
   const handleCancel = (fileId: string) => {
     setFileProgress(prev => {
       const updated = new Map(prev);
@@ -439,12 +389,11 @@ export function AnalysisUploader({ onAnalysisComplete }: AnalysisUploaderProps) 
           )}
 
           {/* Lista de arquivos selecionados */}
-          {(files.length > 0 || largeFiles.length > 0) && (
+          {files.length > 0 && (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-semibold text-gray-900">
-                  Arquivos selecionados: {files.length + largeFiles.length} (
-                  {files.length + largeFiles.length}/{UPLOAD_CONFIG.maxFiles} arquivos)
+                  Arquivos selecionados: {files.length} ({files.length}/{UPLOAD_CONFIG.maxFiles} arquivos)
                 </h3>
               </div>
 
@@ -482,52 +431,11 @@ export function AnalysisUploader({ onAnalysisComplete }: AnalysisUploaderProps) 
                   </div>
                 </div>
               ))}
-
-              {/* Arquivos grandes (Manus Desktop) agrupados por ano */}
-              {Object.entries(largeFilesByYear).map(([year, yearFiles]) => (
-                <div key={`large-${year}`} className="space-y-2">
-                  <h4 className="text-sm font-medium text-gray-700 flex items-center gap-2">
-                    <HardDrive className="w-4 h-4 text-amber-600" />
-                    <span className="px-2 py-1 bg-amber-100 text-amber-800 rounded text-xs font-semibold">
-                      {year} (Manus Desktop)
-                    </span>
-                    ({yearFiles.length} arquivo(s))
-                  </h4>
-                  <div className="space-y-1 pl-4">
-                    {yearFiles.map(file => (
-                      <div
-                        key={file.name}
-                        className="flex items-center justify-between p-2 bg-amber-50 rounded text-sm border border-amber-200"
-                      >
-                        <div className="flex items-center gap-2 flex-1 min-w-0">
-                          <ManusDesktopIndicator
-                            status="pending"
-                            fileName={file.name}
-                            fileSize={file.size}
-                            progress={0}
-                          />
-                          <span className="text-gray-700 truncate">{file.name}</span>
-                          <span className="text-gray-500 text-xs flex-shrink-0">
-                            ({(file.size / 1024 / 1024).toFixed(2)} MB)
-                          </span>
-                        </div>
-                        <button
-                          onClick={() => removeFile(file.name)}
-                          className="p-1 text-red-600 hover:bg-red-50 rounded"
-                          disabled={loading}
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
             </div>
           )}
 
           {/* Botão de análise */}
-          {(files.length > 0 || largeFiles.length > 0) && (
+          {files.length > 0 && (
             <Button
               onClick={handleUpload}
               disabled={loading}
@@ -542,7 +450,7 @@ export function AnalysisUploader({ onAnalysisComplete }: AnalysisUploaderProps) 
               ) : (
                 <>
                   <CheckCircle className="w-4 h-4" />
-                  Analisar {files.length + largeFiles.length} Documento(s)
+                  Analisar {files.length} Documento(s)
                 </>
               )}
             </Button>
