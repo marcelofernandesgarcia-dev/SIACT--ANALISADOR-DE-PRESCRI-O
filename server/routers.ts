@@ -7,6 +7,7 @@ import { dashboardRouter } from "./routers/dashboard";
 import { uploadRouter } from "./routers/upload";
 import { quesitosRouter } from "./routers/quesitos";
 import { chatRouter } from "./routers/chat";
+import { auditRouter } from "./routers/audit";
 
 export const appRouter = router({
     // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
@@ -26,6 +27,7 @@ export const appRouter = router({
   upload: uploadRouter,
   quesitos: quesitosRouter,
   chat: chatRouter,
+  audit: auditRouter,
 });
 
 export type AppRouter = typeof appRouter;

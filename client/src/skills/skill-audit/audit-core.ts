@@ -13,6 +13,7 @@ import {
 } from './types';
 import { ProcessDataExtracted } from '../skill-pdf/types';
 import { executeCompleteComplianceCheck, generateComplianceSummary } from './compliance-validator';
+import { trpcVanilla } from '../../lib/trpcVanilla';
 
 /**
  * Classe principal de Auditoria
@@ -229,6 +230,14 @@ export class AuditManager {
 
   /**
    * Registrar evento de auditoria
+   *
+   * Lacuna do CLAUDE.md fechada em 10/09/2026: além do array em memória
+   * (usado de imediato para montar o ComplianceReport da sessão atual),
+   * cada evento é persistido no banco via audit.logEvent -- best-effort,
+   * silenciosa em caso de falha (rede ou DATABASE_URL ausente em
+   * ambiente local) pra não quebrar a análise de compliance em si por
+   * causa da durabilidade da trilha. Ver server/routers/audit.ts e
+   * drizzle/schema.ts::auditLogs.
    */
   private logAuditEvent(
     event: {
@@ -251,6 +260,21 @@ export class AuditManager {
     };
 
     this.auditLogs.push(log);
+
+    trpcVanilla.audit.logEvent
+      .mutate({
+        id: log.id,
+        auditorId: log.auditorId,
+        action: log.action,
+        processNumber: log.processNumber,
+        targetPhase: log.targetPhase,
+        details: log.details,
+        severity: log.severity,
+        isReversible: log.isReversible,
+      })
+      .catch((error) => {
+        console.warn('[AuditManager] Falha ao persistir evento de auditoria (trilha em memória mantida):', error);
+      });
   }
 
   /**

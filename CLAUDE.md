@@ -105,10 +105,20 @@ mascaramento está correto sem conferir (ver Fase 4 da skill
   neste ambiente de sandbox, achado operacional novo, ver skill
   `verificacao-pre-commit`); upload real via seletor nativo de arquivo
   não é automatizável pelas ferramentas de browser disponíveis.
-- **Trilha de auditoria institucional**: `skill-audit/audit-core.ts`
-  calcula compliance de verdade, mas guarda a trilha (`auditLogs`) só em
-  memória da instância — perdida a cada reload. Não há ainda tabela no
-  banco real para isso.
+- **Trilha de auditoria institucional — schema desenhado em 10/09/2026,
+  `db:push` PENDENTE**: `AuditManager` (`skill-audit/audit-core.ts`)
+  ainda guarda a trilha em memória da instância (perdida a cada reload)
+  E agora também tenta persistir cada evento via `audit.logEvent`
+  (`server/routers/audit.ts`, best-effort — se a chamada falhar, só loga
+  aviso, não quebra a análise). A tabela `audit_logs`
+  (`drizzle/schema.ts`) **ainda não existe no banco real** — falta rodar
+  `pnpm run db:push` pra aplicar. Só rodar com confirmação explícita do
+  usuário (ver regra abaixo); até lá, `createAuditLog` cai no fallback
+  "Banco não disponível" mesmo com `DATABASE_URL` configurada (a conexão
+  existe, a tabela não). Nenhum componente do frontend usa
+  `AuditManager` hoje (skill órfã, só `client/src/_legacy-siact/` a
+  referencia, fora do build) — persistência fica pronta pra quando a
+  skill for conectada a alguma tela.
 
 ## Banco de dados — credenciais reais, dado real
 

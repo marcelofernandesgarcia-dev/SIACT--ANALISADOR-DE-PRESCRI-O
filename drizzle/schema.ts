@@ -123,6 +123,51 @@ export const exportedReports = mysqlTable(
   })
 );
 
+/**
+ * Trilha de auditoria institucional (skill-audit).
+ *
+ * Lacuna do CLAUDE.md fechada em 10/09/2026 (desenho de schema --
+ * aplicação via `db:push` pendente de confirmação explícita do
+ * usuário, DATABASE_URL aponta pra dado real): antes disso, a classe
+ * `AuditManager` (client/src/skills/skill-audit/audit-core.ts) guardava
+ * `auditLogs` só num array em memória da instância -- perdido a cada
+ * reload de página, sem nenhuma durabilidade institucional. Estrutura
+ * de colunas espelha a interface `AuditLog` em
+ * client/src/skills/skill-audit/types.ts; `details` guarda o objeto
+ * original serializado em JSON (mesmo padrão de `extracted_dates` etc.
+ * na tabela `analyses` acima -- texto, não coluna `json` nativa, pra
+ * manter consistência com o resto do schema).
+ */
+export const auditLogs = mysqlTable(
+  'audit_logs',
+  {
+    id: varchar('id', { length: 36 }).primaryKey(),
+    timestamp: timestamp('timestamp').defaultNow().notNull(),
+    auditorId: varchar('auditor_id', { length: 64 }).notNull(),
+    action: mysqlEnum('action', [
+      'ANALYSIS_STARTED',
+      'PHASE_COMPLETED',
+      'COMPLIANCE_CHECK',
+      'EVIDENCE_COLLECTED',
+      'FINDING_LOGGED',
+      'DEVIATION_DETECTED',
+      'CORRECTION_APPLIED',
+      'ANALYSIS_FINALIZED',
+    ]).notNull(),
+    processNumber: varchar('process_number', { length: 50 }).notNull(),
+    targetPhase: varchar('target_phase', { length: 50 }).notNull(),
+    details: text('details'), // JSON.stringify({ oldValue?, newValue?, reason?, evidenceIds? })
+    severity: mysqlEnum('severity', ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO']).notNull(),
+    isReversible: tinyint('is_reversible').default(1).notNull(),
+    reversalLogId: varchar('reversal_log_id', { length: 36 }),
+  },
+  (table) => ({
+    processNumberIdx: index('process_number_idx').on(table.processNumber),
+    timestampIdx: index('timestamp_idx').on(table.timestamp),
+    auditorIdIdx: index('auditor_id_idx').on(table.auditorId),
+  })
+);
+
 // Types
 export type Analysis = typeof analyses.$inferSelect;
 export type InsertAnalysis = typeof analyses.$inferInsert;
@@ -132,3 +177,5 @@ export type OrganizationStat = typeof organizationStats.$inferSelect;
 export type InsertOrganizationStat = typeof organizationStats.$inferInsert;
 export type ExportedReport = typeof exportedReports.$inferSelect;
 export type InsertExportedReport = typeof exportedReports.$inferInsert;
+export type AuditLogRow = typeof auditLogs.$inferSelect;
+export type InsertAuditLogRow = typeof auditLogs.$inferInsert;
