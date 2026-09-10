@@ -62,13 +62,11 @@ mascaramento está correto sem conferir (ver Fase 4 da skill
 
 ## Lacunas conhecidas (não presumir que estão resolvidas)
 
-- **Prescrição intercorrente**: o cálculo considera só o hiato desde o
-  último evento da timeline, não todos os hiatos entre eventos
-  sucessivos (a regra real do TCU). Ver comentário em
-  `client/src/skills/skill-prescricao/validator.ts`.
-- **`security-review`**: nunca rodado neste repositório nem no
-  `tcu-bap-landing` original — pendência formal, rodar antes de qualquer
-  deploy real.
+- **`security-review`**: rodado pela primeira vez em 10/09/2026 — achou
+  2 vulnerabilidades reais de mascaramento LGPD ausente (`chat.ts` e
+  `gemini-service.ts`), corrigidas no mesmo dia. Não é uma execução
+  única e definitiva — rodar de novo a cada mudança relevante em
+  chamadas de IA ou fluxo de dado sensível, não só antes de deploy.
 - **`server/services/mycomputerSyncService.ts` e `geminiDesktopService.ts`**:
   subsistema de sincronização ("MyComputer") ativo (registrado em
   `server/routers.ts`) mas nunca auditado durante a unificação — não

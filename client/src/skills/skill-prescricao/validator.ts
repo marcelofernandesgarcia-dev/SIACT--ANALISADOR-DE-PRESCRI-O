@@ -31,18 +31,15 @@ export function checkPrescriptionStatus(eventDate: Date): boolean {
  * hiato sem movimentação processual -- diferente da principal, que conta
  * a partir do fato gerador. Mesma fórmula (data de referência + N anos)
  * usada em client/src/components/PrescriptionCalculator.tsx (calculadora
- * avulsa), aqui aplicada a partir do ÚLTIMO evento registrado na timeline
- * (referenceDate), já que o pipeline de análise tem o histórico completo
- * de eventos disponível -- a calculadora avulsa não tem essa informação
- * (só recebe uma data manual), por isso lá o usuário escolhe o tipo e
- * informa a própria data de referência.
+ * avulsa), que só recebe uma data manual (por isso lá o usuário escolhe o
+ * tipo e informa a própria data de referência) -- essa função continua
+ * servindo os dois casos: a calculadora avulsa (1 hiato) e cada par de
+ * eventos verificado no loop de `validatePrescription()` abaixo (todos os
+ * hiatos da timeline).
  *
- * Nota: a regra TCU real de hiato considera o intervalo entre CADA par de
- * eventos sucessivos (não só o último), e mero expediente (vistas,
- * certidões) não interrompe a contagem -- ver EVENT_LABELS.MERO_EXPEDIENTE
- * em constants.ts. Esta função cobre o caso mais comum (hiato desde o
- * último evento válido) mas não substitui uma varredura de todos os
- * intervalos; ver Etapa 7 (plano de melhorias) para esse refinamento.
+ * Nota: mero expediente (vistas, certidões) não interrompe a contagem --
+ * ver EVENT_LABELS.MERO_EXPEDIENTE em constants.ts; isso não é filtrado
+ * aqui, ver Lacunas conhecidas no CLAUDE.md.
  */
 export function calculateIntercurrentDeadline(referenceDate: Date): Date {
   const deadline = new Date(referenceDate);
@@ -54,6 +51,15 @@ export function checkIntercurrentPrescriptionStatus(referenceDate: Date): boolea
   const deadline = calculateIntercurrentDeadline(referenceDate);
   const now = new Date();
   return now > deadline;
+}
+
+/**
+ * Hiato entre duas datas específicas da timeline (não entre uma data e
+ * "agora") -- usada por `validatePrescription()` pra varrer todos os pares
+ * de eventos sucessivos, não só o último.
+ */
+function exceedsIntercurrentGap(fromDate: Date, toDate: Date): boolean {
+  return toDate > calculateIntercurrentDeadline(fromDate);
 }
 
 function calculateYearsGap(date1: Date, date2: Date): number {
@@ -135,15 +141,31 @@ export function validatePrescription(data: ProcessData): ValidationResultExtende
   let intercurrentReferenceDate: Date | null = null;
 
   if (data.events && data.events.length > 0) {
-    // Referência = evento mais recente com data válida (hiato desde a
-    // última movimentação processual) -- ver nota em
-    // calculateIntercurrentDeadline sobre a simplificação assumida aqui.
-    const eventDates = data.events
+    // Varre TODOS os hiatos entre eventos sucessivos da timeline (regra
+    // real do TCU, Resolução 344/2022 Art. 7º), não só o hiato desde o
+    // último evento -- para no primeiro par cujo intervalo excede o prazo;
+    // intercurrentReferenceDate marca o evento que abre esse hiato, pra
+    // rastreabilidade no auditLog.
+    const sortedEventDates = data.events
       .filter(e => e.date)
-      .map(e => new Date(e.date + 'T00:00:00'));
-    if (eventDates.length > 0) {
-      intercurrentReferenceDate = new Date(Math.max(...eventDates.map(d => d.getTime())));
-      isPrescribedIntercurrent = checkIntercurrentPrescriptionStatus(intercurrentReferenceDate);
+      .map(e => new Date(e.date + 'T00:00:00'))
+      .sort((a, b) => a.getTime() - b.getTime());
+
+    for (let i = 0; i < sortedEventDates.length - 1; i++) {
+      if (exceedsIntercurrentGap(sortedEventDates[i], sortedEventDates[i + 1])) {
+        isPrescribedIntercurrent = true;
+        intercurrentReferenceDate = sortedEventDates[i];
+        auditLog.push(
+          `Hiato intercorrente identificado entre ${sortedEventDates[i].toISOString().slice(0, 10)} e ${sortedEventDates[i + 1].toISOString().slice(0, 10)} (> ${TCU_CONFIG.PRESCRIPTION_INTERCURRENT_YEARS} anos)`
+        );
+        break;
+      }
+    }
+
+    if (!isPrescribedIntercurrent) {
+      const lastEventDate = sortedEventDates[sortedEventDates.length - 1];
+      intercurrentReferenceDate = lastEventDate;
+      isPrescribedIntercurrent = checkIntercurrentPrescriptionStatus(lastEventDate);
     }
   } else if (data.dateOfFact) {
     intercurrentReferenceDate = new Date(data.dateOfFact + 'T00:00:00');
