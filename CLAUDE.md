@@ -60,6 +60,55 @@ documento de exemplo antes de considerar pronto, nunca assumir que o
 mascaramento está correto sem conferir (ver Fase 4 da skill
 `verificacao-pre-commit`).
 
+## Restabelecimento do Analisador conforme vídeo de referência (10/09/2026)
+
+O app ao vivo é bem mais raso que o demonstrado num vídeo de referência
+(`SIACT- ANALISADOR DE PRESCRIÇÃO (BAP).webm`) que mostra o app original
+`SIACT--ANALISADOR-DE-PRESCRI-O`, cujo código-fonte inteiro sobrevive em
+`client/src/_legacy-siact/App.tsx` (excluído da build). Plano de
+reconciliação em andamento, etapa por etapa — ver
+`DIARIO-DE-BORDO/` para o detalhamento de cada etapa concluída.
+
+**Achado relevante para quem continuar esse trabalho**: existe um
+SEGUNDO pipeline de análise, paralelo e nunca conectado a nenhuma rota,
+em `server/src/services/{geminiService,analyzeService}.ts` e
+`server/src/utils/prescriptionAnalyzer.ts` — usa `shared/analyzer-types.ts`
+(também não usado em lugar nenhum antes dessa reconciliação) e já mascara
+via `maskProcessData`/`sanitizeText` de `server/src/middleware/dataMasking.ts`
+(esse arquivo SIM é usado — é onde `sanitizeText` vive, importado por
+`analysis.ts`/`chat.ts`/`quesitos.ts` via `../src/middleware/dataMasking`).
+`geminiService.ts::generateLegalOpinion` já é quase exatamente o que a
+Etapa 3 (Minuta de Parecer) precisa — só tem `model: 'gemini-pro'`
+hardcoded (descontinuado, mesmo bug já corrigido em outros lugares na
+unificação) — trocar por `'gemini-2.0-flash'` antes de usar.
+`analyzeService.ts::extractProcessData` é regex simples (bem mais fraco
+que a extração via IA que a Etapa 2 portou) — não reutilizar essa parte.
+`prescriptionAnalyzer.ts::checkPrescription` tem o mesmo bug que
+`skill-prescricao/validator.ts` tinha antes de ser corrigido nesta sessão
+(só verifica o hiato até o último evento, não todos os hiatos) — não
+promover esse arquivo como fonte de verdade de cálculo sem corrigir
+primeiro, ou melhor, reusar `client/src/skills/analisadorPrescricao.ts::
+checkPrescription` (já correto) como referência.
+
+- **`analysis.extractFull` (Etapa 2, 10/09/2026)**: nova procedure em
+  `server/routers/analysis.ts`, porta `parseProcessFromPDFText` de
+  `_legacy-siact/services/geminiService.ts` — extração rica (fase,
+  premissa/data de início da prescrição, `validationFlags`, checklist
+  BAP de 12 itens, timeline de eventos) numa chamada só ao Gemini
+  (`responseSchema` estruturado via `SchemaType`), `sanitizeText()`
+  aplicado ao texto antes de qualquer chamada. **Simplificação
+  consciente**: o original fazia chunking em múltiplas requisições
+  sequenciais (com retry/backoff agressivo) para documentos muito
+  grandes — aqui, documentos grandes são amostrados (início + fim,
+  40k caracteres cada) numa única chamada, sem o chunking completo.
+  Reabrir se documentos muito volumosos (processos de TCE de vários
+  anos/volumes) precisarem de cobertura completa do texto. **Não
+  verificado contra Gemini real** — sem `GEMINI_API_KEY` configurada
+  neste ambiente de desenvolvimento, só a degradação graciosa (retorna
+  erro claro, não quebra) foi testada; testar a extração de verdade
+  contra um documento de exemplo assim que houver uma chave disponível,
+  antes de confiar no formato exato da resposta.
+
 ## Lacunas conhecidas (não presumir que estão resolvidas)
 
 - **`security-review`**: rodado pela primeira vez em 10/09/2026 — achou

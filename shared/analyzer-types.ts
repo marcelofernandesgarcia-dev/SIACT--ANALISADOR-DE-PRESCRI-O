@@ -59,6 +59,15 @@ export interface ProcessData {
   hasConsensualSolution?: boolean;
   documentSummary?: string;
   bapData?: BAPData;
+  /** Sinalizadores de auditoria de integridade gerados na extração por IA. */
+  validationFlags?: {
+    pageRepetition: boolean;
+    materialityMismatch: boolean;
+    borderlineIntercurrent: boolean;
+    requiresHumanReview: boolean;
+  };
+  /** Pontos que a IA sugere conferir manualmente antes de decisão administrativa. */
+  humanSuggestions?: string[];
 }
 
 export enum AnalysisStatus {
