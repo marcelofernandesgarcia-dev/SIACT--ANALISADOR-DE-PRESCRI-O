@@ -1,27 +1,31 @@
 import { describe, it, expect } from 'vitest';
 import { extractConclusions } from './conclusionExtractor';
 
+/**
+ * Reescrito na Etapa 9 da unificação: os testes originais exercitavam
+ * um formato de resposta (bapData, debtValue, processPhase, events,
+ * isAnalysable, humanSuggestions, prescriptionAnalysis.
+ * isIntercurrentPrescribed/daysUntilMainPrescription) que pertence ao
+ * schema mais rico de server/_core/siactPrompt.ts (finalResponseSchema),
+ * não ao que server/routers/analysis.ts::analyze() de fato devolve hoje
+ * ({ processNumber, dates, values, entities, prescriptionAnalysis:
+ * {status, daysRemaining?, prescriptionDate?, reasoning}, maskedText }).
+ * A reescrita de conclusionExtractor.ts na Etapa 6 corrigiu esse
+ * descompasso (ver commit daquela etapa); estes testes agora cobrem o
+ * comportamento real, com o formato real de entrada.
+ */
 describe('conclusionExtractor', () => {
   describe('extractConclusions', () => {
     it('deve extrair conclusões de uma análise válida', () => {
       const analysisResponse = {
         processNumber: '72000.123456/2023-45',
-        debtValue: 150000,
-        dateOfFact: '2020-01-15',
-        processPhase: 'Em Julgamento',
+        values: [{ label: 'Valor do débito', amount: 150000, currency: 'R$' }],
+        dates: [{ label: 'Data do fato', value: '2020-01-15' }],
         prescriptionAnalysis: {
-          isPrescribed: false,
-          isIntercurrentPrescribed: false,
-          daysUntilMainPrescription: 300
+          status: 'ADMISSIBLE',
+          daysRemaining: 300,
+          reasoning: 'Processo admissível. Prescrição em 300 dias.',
         },
-        bapData: {
-          isEligible: true,
-          paralysisYears: 5,
-          debtBelowLimit: false,
-          noCGUCertification: true,
-          checklist: []
-        },
-        isAnalysable: true
       };
 
       const result = extractConclusions(analysisResponse);
@@ -32,29 +36,18 @@ describe('conclusionExtractor', () => {
       expect(result.recomendacoes).toBeDefined();
       expect(Array.isArray(result.recomendacoes)).toBe(true);
       expect(result.statusBAP).toBeDefined();
-      expect(result.statusBAP.elegivel).toBe(true);
       expect(result.alertasPrescrição).toBeDefined();
       expect(Array.isArray(result.alertasPrescrição)).toBe(true);
     });
 
-    it('deve gerar alerta PRESCRITO quando prescrição principal é configurada', () => {
+    it('deve gerar alerta PRESCRITO quando prescrição é configurada (status INADMISSIBLE)', () => {
       const analysisResponse = {
         processNumber: '72000.123456/2023-45',
-        debtValue: 150000,
-        dateOfFact: '2015-01-15',
-        processPhase: 'Arquivado',
+        values: [{ label: 'Valor do débito', amount: 150000, currency: 'R$' }],
         prescriptionAnalysis: {
-          isPrescribed: true,
-          isIntercurrentPrescribed: false,
-          daysUntilMainPrescription: 0
+          status: 'INADMISSIBLE',
+          reasoning: 'Processo prescrito em 15/01/2020 (5 anos atrás).',
         },
-        bapData: {
-          isEligible: false,
-          paralysisYears: 8,
-          debtBelowLimit: false,
-          noCGUCertification: true
-        },
-        isAnalysable: true
       };
 
       const result = extractConclusions(analysisResponse);
@@ -62,29 +55,20 @@ describe('conclusionExtractor', () => {
       expect(result.alertasPrescrição).toContainEqual(
         expect.objectContaining({
           tipo: 'PRESCRITO',
-          mensagem: expect.stringContaining('PRESCRIÇÃO PRINCIPAL')
+          mensagem: expect.stringContaining('PRESCRIÇÃO CONFIGURADA'),
         })
       );
     });
 
-    it('deve gerar alerta RISCO_IMINENTE quando prescrição está próxima', () => {
+    it('deve gerar alerta RISCO_IMINENTE quando prescrição está próxima (< 180 dias)', () => {
       const analysisResponse = {
         processNumber: '72000.123456/2023-45',
-        debtValue: 150000,
-        dateOfFact: '2020-01-15',
-        processPhase: 'Em Julgamento',
+        values: [{ label: 'Valor do débito', amount: 150000, currency: 'R$' }],
         prescriptionAnalysis: {
-          isPrescribed: false,
-          isIntercurrentPrescribed: false,
-          daysUntilMainPrescription: 100
+          status: 'REQUIRES_REVIEW',
+          daysRemaining: 100,
+          reasoning: 'Alerta: prescrição em 100 dias.',
         },
-        bapData: {
-          isEligible: false,
-          paralysisYears: 4,
-          debtBelowLimit: false,
-          noCGUCertification: true
-        },
-        isAnalysable: true
       };
 
       const result = extractConclusions(analysisResponse);
@@ -92,29 +76,19 @@ describe('conclusionExtractor', () => {
       expect(result.alertasPrescrição).toContainEqual(
         expect.objectContaining({
           tipo: 'RISCO_IMINENTE',
-          diasRestantes: 100
+          diasRestantes: 100,
         })
       );
     });
 
-    it('deve incluir recomendação de BAP quando elegível', () => {
+    it('deve incluir recomendação de BAP quando valor >= 120mil e prescrição confirmada', () => {
       const analysisResponse = {
         processNumber: '72000.123456/2023-45',
-        debtValue: 150000,
-        dateOfFact: '2015-01-15',
-        processPhase: 'Arquivado',
+        values: [{ label: 'Valor do débito', amount: 150000, currency: 'R$' }],
         prescriptionAnalysis: {
-          isPrescribed: false,
-          isIntercurrentPrescribed: false
+          status: 'INADMISSIBLE',
+          reasoning: 'Prescrito.',
         },
-        bapData: {
-          isEligible: true,
-          paralysisYears: 8,
-          debtBelowLimit: false,
-          noCGUCertification: true,
-          checklist: Array(12).fill({ status: '✅ Extraído' })
-        },
-        isAnalysable: true
       };
 
       const result = extractConclusions(analysisResponse);
@@ -127,20 +101,11 @@ describe('conclusionExtractor', () => {
     it('deve incluir recomendação de dispensa de TCE para débito abaixo de 120mil', () => {
       const analysisResponse = {
         processNumber: '72000.123456/2023-45',
-        debtValue: 50000,
-        dateOfFact: '2020-01-15',
-        processPhase: 'Em Análise',
+        values: [{ label: 'Valor do débito', amount: 50000, currency: 'R$' }],
         prescriptionAnalysis: {
-          isPrescribed: false,
-          isIntercurrentPrescribed: false
+          status: 'ADMISSIBLE',
+          reasoning: 'Em análise.',
         },
-        bapData: {
-          isEligible: false,
-          paralysisYears: 3,
-          debtBelowLimit: true,
-          noCGUCertification: true
-        },
-        isAnalysable: true
       };
 
       const result = extractConclusions(analysisResponse);
@@ -150,43 +115,38 @@ describe('conclusionExtractor', () => {
       );
     });
 
-    it('deve extrair status BAP corretamente', () => {
+    it('deve extrair status BAP corretamente (elegível: valor alto + prescrito)', () => {
       const analysisResponse = {
         processNumber: '72000.123456/2023-45',
-        debtValue: 150000,
-        dateOfFact: '2015-01-15',
-        processPhase: 'Arquivado',
-        prescriptionAnalysis: {},
-        bapData: {
-          isEligible: true,
-          paralysisYears: 8,
-          debtBelowLimit: false,
-          noCGUCertification: true
+        values: [{ label: 'Valor do débito', amount: 150000, currency: 'R$' }],
+        prescriptionAnalysis: {
+          status: 'INADMISSIBLE',
+          reasoning: 'Prescrito.',
         },
-        isAnalysable: true
       };
 
       const result = extractConclusions(analysisResponse);
 
       expect(result.statusBAP.elegivel).toBe(true);
-      expect(result.statusBAP.paralysisYears).toBe(8);
-      expect(result.statusBAP.motivo).toContain('elegível');
+      expect(result.statusBAP.motivo).toContain('acima do limite de materialidade');
+    });
+
+    it('deve marcar BAP como não elegível quando valor não identificado', () => {
+      const analysisResponse = {
+        processNumber: '72000.123456/2023-45',
+        prescriptionAnalysis: { status: 'REQUIRES_REVIEW', reasoning: 'Sem dados suficientes.' },
+      };
+
+      const result = extractConclusions(analysisResponse);
+
+      expect(result.statusBAP.elegivel).toBe(false);
     });
 
     it('deve incluir selo de transparência no parecer', () => {
       const analysisResponse = {
         processNumber: '72000.123456/2023-45',
-        debtValue: 150000,
-        dateOfFact: '2020-01-15',
-        processPhase: 'Em Análise',
-        prescriptionAnalysis: {},
-        bapData: {
-          isEligible: false,
-          paralysisYears: 3,
-          debtBelowLimit: true,
-          noCGUCertification: true
-        },
-        isAnalysable: true
+        values: [{ label: 'Valor do débito', amount: 150000, currency: 'R$' }],
+        prescriptionAnalysis: { status: 'REQUIRES_REVIEW', reasoning: 'Em análise.' },
       };
 
       const result = extractConclusions(analysisResponse);
@@ -195,15 +155,12 @@ describe('conclusionExtractor', () => {
       expect(result.dataAnalise).toBeDefined();
     });
 
-    it('deve lidar com dados undefined graciosamente', () => {
+    it('deve lidar com dados ausentes graciosamente', () => {
       const analysisResponse = {
         processNumber: undefined,
-        debtValue: undefined,
-        dateOfFact: undefined,
-        processPhase: undefined,
-        prescriptionAnalysis: {},
-        bapData: {},
-        isAnalysable: true
+        values: undefined,
+        dates: undefined,
+        prescriptionAnalysis: undefined,
       };
 
       const result = extractConclusions(analysisResponse);
@@ -212,52 +169,35 @@ describe('conclusionExtractor', () => {
       expect(result.parecer).toContain('Não identificado');
       expect(result.recomendacoes).toBeDefined();
       expect(result.statusBAP).toBeDefined();
+      expect(result.alertasPrescrição).toContainEqual(
+        expect.objectContaining({ tipo: 'ATENCAO' })
+      );
     });
 
-    it('deve incluir humanSuggestions nas recomendações', () => {
+    it('deve recomendar conferência manual quando processNumber e dates não identificados', () => {
       const analysisResponse = {
-        processNumber: '72000.123456/2023-45',
-        debtValue: 150000,
-        dateOfFact: '2020-01-15',
-        processPhase: 'Em Análise',
-        prescriptionAnalysis: {},
-        bapData: {
-          isEligible: false,
-          paralysisYears: 3,
-          debtBelowLimit: true,
-          noCGUCertification: true
-        },
-        humanSuggestions: [
-          'Sugestão de análise complementar',
-          'Verificar documentação adicional'
-        ],
-        isAnalysable: true
+        processNumber: undefined,
+        dates: [],
+        values: [{ label: 'Valor do débito', amount: 50000, currency: 'R$' }],
+        prescriptionAnalysis: { status: 'REQUIRES_REVIEW', reasoning: 'Em análise.' },
       };
 
       const result = extractConclusions(analysisResponse);
 
-      expect(result.recomendacoes).toContainEqual('Sugestão de análise complementar');
-      expect(result.recomendacoes).toContainEqual('Verificar documentação adicional');
+      expect(result.recomendacoes).toContainEqual(
+        expect.stringContaining('conferência manual')
+      );
     });
 
-    it('deve gerar alerta REGULAR quando sem riscos', () => {
+    it('deve gerar alerta REGULAR quando sem riscos identificados', () => {
       const analysisResponse = {
         processNumber: '72000.123456/2023-45',
-        debtValue: 150000,
-        dateOfFact: '2023-01-15',
-        processPhase: 'Em Análise',
+        values: [{ label: 'Valor do débito', amount: 150000, currency: 'R$' }],
         prescriptionAnalysis: {
-          isPrescribed: false,
-          isIntercurrentPrescribed: false,
-          daysUntilMainPrescription: 1000
+          status: 'ADMISSIBLE',
+          daysRemaining: 1000,
+          reasoning: 'Processo em tempo hábil.',
         },
-        bapData: {
-          isEligible: false,
-          paralysisYears: 1,
-          debtBelowLimit: false,
-          noCGUCertification: true
-        },
-        isAnalysable: true
       };
 
       const result = extractConclusions(analysisResponse);
@@ -265,7 +205,7 @@ describe('conclusionExtractor', () => {
       expect(result.alertasPrescrição).toContainEqual(
         expect.objectContaining({
           tipo: 'REGULAR',
-          mensagem: expect.stringContaining('situação regular')
+          mensagem: expect.stringContaining('situação regular'),
         })
       );
     });
@@ -273,17 +213,8 @@ describe('conclusionExtractor', () => {
     it('deve incluir fundamentação legal no parecer', () => {
       const analysisResponse = {
         processNumber: '72000.123456/2023-45',
-        debtValue: 150000,
-        dateOfFact: '2020-01-15',
-        processPhase: 'Em Análise',
-        prescriptionAnalysis: {},
-        bapData: {
-          isEligible: false,
-          paralysisYears: 3,
-          debtBelowLimit: true,
-          noCGUCertification: true
-        },
-        isAnalysable: true
+        values: [{ label: 'Valor do débito', amount: 150000, currency: 'R$' }],
+        prescriptionAnalysis: { status: 'REQUIRES_REVIEW', reasoning: 'Em análise.' },
       };
 
       const result = extractConclusions(analysisResponse);
@@ -292,6 +223,18 @@ describe('conclusionExtractor', () => {
       expect(result.parecer).toContain('Resolução TCU nº 344/2022');
       expect(result.parecer).toContain('IN TCU nº 98/2024');
       expect(result.parecer).toContain('Portaria TCU nº 121/2025');
+    });
+
+    it('deve avisar que a elegibilidade BAP é uma estimativa preliminar', () => {
+      const analysisResponse = {
+        processNumber: '72000.123456/2023-45',
+        values: [{ label: 'Valor do débito', amount: 150000, currency: 'R$' }],
+        prescriptionAnalysis: { status: 'INADMISSIBLE', reasoning: 'Prescrito.' },
+      };
+
+      const result = extractConclusions(analysisResponse);
+
+      expect(result.parecer).toContain('estimativa preliminar');
     });
   });
 });

@@ -146,7 +146,14 @@ export class PDFProcessor {
         text: finalText,
         confidence: finalConfidence,
         images: {
-          count: page.getOperatorList ? 1 : 0,
+          // Contagem real de imagens por página não implementada -- a
+          // checagem anterior (`page.getOperatorList ? 1 : 0`) testava a
+          // existência do método, que a API do pdfjs sempre garante, e
+          // por isso sempre avaliava 1 independente do conteúdo real da
+          // página. Corrigido na Etapa 9 (upgrade pdfjs-dist v4->v5,
+          // TypeScript passou a apontar a checagem como sempre-verdadeira).
+          // Campo não é lido em nenhum lugar do código hoje.
+          count: 0,
           hasText: finalText.length > 0
         },
         coordinates: {
@@ -179,7 +186,10 @@ export class PDFProcessor {
       canvas.width = viewport.width;
       canvas.height = viewport.height;
 
+      // pdfjs-dist v5 passou a exigir 'canvas' em RenderParameters (não
+      // era obrigatório na v4) -- corrigido na Etapa 9.
       const renderContext = {
+        canvas,
         canvasContext: context!,
         viewport
       };
