@@ -6,6 +6,7 @@
 import { useState, useMemo } from 'react';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { trpc } from '@/lib/trpc';
+import { getLoginUrl } from '@/const';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -134,7 +135,10 @@ export default function Dashboard() {
           <p className="text-slate-600 mb-6">
             Você precisa estar autenticado para acessar o Dashboard.
           </p>
-          <Button className="w-full bg-blue-600 hover:bg-blue-700">
+          <Button
+            className="w-full bg-blue-600 hover:bg-blue-700"
+            onClick={() => { window.location.href = getLoginUrl(); }}
+          >
             Fazer Login
           </Button>
         </Card>
