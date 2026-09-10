@@ -1,6 +1,6 @@
 import React from 'react';
 import { CheckCircle2, AlertTriangle, Info, CheckSquare, Square } from 'lucide-react';
-import { BAPChecklistItem } from '../types';
+import { BAPChecklistItem } from '../_legacy-siact/types';
 
 interface BAPChecklistProps {
   data: BAPChecklistItem[];

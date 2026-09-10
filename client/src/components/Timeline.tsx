@@ -1,7 +1,7 @@
 import React from 'react';
-import { ProcessEvent, EventType } from '../types';
-import { EVENT_LABELS, TCU_CONFIG } from '../constants';
-import { formatTimeGap, sortEventsForTimeline } from '../utils/analisadorPrescricao';
+import { ProcessEvent, EventType } from '../_legacy-siact/types';
+import { EVENT_LABELS, TCU_CONFIG } from '../_legacy-siact/constants';
+import { formatTimeGap, sortEventsForTimeline } from '../_legacy-siact/utils/analisadorPrescricao';
 import { AlertCircle, FileText, Gavel, Mail, Archive, Clock, AlertTriangle, Copy, ExternalLink } from 'lucide-react';
 
 interface TimelineProps {

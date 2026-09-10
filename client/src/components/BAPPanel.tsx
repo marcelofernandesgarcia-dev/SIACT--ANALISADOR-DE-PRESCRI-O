@@ -1,5 +1,5 @@
 import React from 'react';
-import { BAPData } from '../types';
+import { BAPData } from '../_legacy-siact/types';
 import { CheckCircle2, AlertTriangle, Clock, DollarSign, FileCheck, Info } from 'lucide-react';
 
 interface BAPPanelProps {
