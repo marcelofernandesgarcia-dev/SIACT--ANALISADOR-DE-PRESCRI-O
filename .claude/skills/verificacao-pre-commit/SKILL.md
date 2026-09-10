@@ -47,6 +47,15 @@ commitada — sem depender de julgamento caso a caso sobre o que checar.
 - `read_console_messages` (`onlyErrors: true`), na aba nova. Deve voltar
   vazio.
 - `get_page_text`/`read_page` para confirmar o conteúdo renderizado.
+- **Achado operacional (10/09/2026)**: rota que recebe upload de arquivo
+  via seletor nativo (`<input type="file">`) não é testável de ponta a
+  ponta pelas ferramentas de browser disponíveis (`form_input` não pode
+  setar `.value` de `input[type=file]` por segurança do navegador, e não
+  há tool de upload de arquivo nesse conjunto). Verificar a rota
+  server-side direto: `curl -F "arquivo=@caminho"` falha silenciosamente
+  neste ambiente Windows/sandbox (HTTP 000, mesmo em rota já existente e
+  funcionando) — usar um script Node (`fetch` + `FormData` + `Blob`,
+  caminho absoluto Windows, não `/tmp`) para testar multipart de verdade.
 
 ### Fase 3: Checagem mobile (obrigatória — ver viés positivo acima)
 - `resize_window` preset `mobile`, recarregar.

@@ -12,11 +12,24 @@ interface UploadedFile {
   file: File;
 }
 
-export function MultiFileUpload() {
+export interface BatchAnalysisFileResult {
+  filename: string;
+  success: boolean;
+  error?: string;
+  [key: string]: unknown;
+}
+
+interface MultiFileUploadProps {
+  onAnalysisComplete?: (results: BatchAnalysisFileResult[]) => void;
+}
+
+export function MultiFileUpload({ onAnalysisComplete }: MultiFileUploadProps) {
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [isDragging, setIsDragging] = useState(false);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [batchSummary, setBatchSummary] = useState<{ totalFiles: number; successfulAnalyses: number } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const uploadMutation = trpc.upload.processBatch.useMutation();
   const configQuery = trpc.upload.getConfig.useQuery();
 
   const config = configQuery.data;
@@ -63,30 +76,41 @@ export function MultiFileUpload() {
   const handleUpload = async () => {
     if (files.length === 0) return;
 
-    try {
-      // Bug corrigido na Etapa 5 da unificação: o File real de cada
-      // item é guardado no próprio estado (addFiles acima) em vez de
-      // ser re-procurado depois em fileInputRef.current.files -- essa
-      // busca só cobria a seleção mais recente do <input>, perdendo
-      // qualquer arquivo vindo de drag-and-drop ou de uma seleção
-      // anterior (o FileList nativo não acumula entre interações).
-      const fileObjects = await Promise.all(
-        files.map(async (uploaded) => {
-          const buffer = await uploaded.file.arrayBuffer();
-          return {
-            name: uploaded.file.name,
-            size: uploaded.file.size,
-            type: uploaded.file.type,
-            buffer: new Uint8Array(buffer),
-          };
-        })
-      );
+    setIsAnalyzing(true);
+    setAnalysisError(null);
+    setBatchSummary(null);
 
-      await uploadMutation.mutateAsync({
-        files: fileObjects as any,
+    try {
+      const formData = new FormData();
+      // Bug corrigido na Etapa 5 da unificação (mantido aqui): o File
+      // real de cada item é guardado no próprio estado (addFiles acima)
+      // em vez de ser re-procurado depois em fileInputRef.current.files
+      // -- essa busca só cobria a seleção mais recente do <input>,
+      // perdendo qualquer arquivo vindo de drag-and-drop ou de uma
+      // seleção anterior (o FileList nativo não acumula entre
+      // interações).
+      files.forEach((uploaded) => formData.append("files", uploaded.file));
+
+      const response = await fetch("/api/analyze-batch", {
+        method: "POST",
+        body: formData,
       });
+
+      if (!response.ok) {
+        const errorBody = await response.json().catch(() => ({}));
+        throw new Error(errorBody.error || `HTTP ${response.status}`);
+      }
+
+      const data: { totalFiles: number; successfulAnalyses: number; results: BatchAnalysisFileResult[] } =
+        await response.json();
+
+      setBatchSummary({ totalFiles: data.totalFiles, successfulAnalyses: data.successfulAnalyses });
+      onAnalysisComplete?.(data.results);
     } catch (error) {
-      console.error("Erro no upload:", error);
+      setAnalysisError(error instanceof Error ? error.message : String(error));
+      console.error("Erro na análise em lote:", error);
+    } finally {
+      setIsAnalyzing(false);
     }
   };
 
@@ -191,50 +215,50 @@ export function MultiFileUpload() {
               <Button
                 onClick={handleUpload}
                 disabled={
-                  uploadMutation.isPending ||
+                  isAnalyzing ||
                   totalSize > (config?.maxTotalSize || 100 * 1024 * 1024)
                 }
                 className="flex-1"
               >
-                {uploadMutation.isPending
-                  ? "Enviando..."
-                  : `Enviar ${files.length} Arquivo(s)`}
+                {isAnalyzing
+                  ? "Analisando..."
+                  : `Analisar ${files.length} Arquivo(s)`}
               </Button>
               <Button
                 onClick={() => setFiles([])}
                 variant="outline"
-                disabled={uploadMutation.isPending}
+                disabled={isAnalyzing}
               >
                 Limpar
               </Button>
             </div>
 
             {/* Resultado */}
-            {uploadMutation.data && (
+            {batchSummary && (
               <div className="mt-4 p-4 bg-green-50 border border-green-200 rounded-lg">
                 <div className="flex items-center gap-2 mb-2">
                   <CheckCircle2 className="w-5 h-5 text-green-600" />
                   <p className="font-semibold text-green-800">
-                    Upload Concluído!
+                    Análise em Lote Concluída!
                   </p>
                 </div>
                 <p className="text-sm text-green-700">
-                  {uploadMutation.data.successfulUploads} de{" "}
-                  {uploadMutation.data.totalFiles} arquivo(s) enviado(s) com
-                  sucesso
+                  {batchSummary.successfulAnalyses} de{" "}
+                  {batchSummary.totalFiles} arquivo(s) analisado(s) com
+                  sucesso -- veja os resultados abaixo
                 </p>
               </div>
             )}
 
             {/* Erros */}
-            {uploadMutation.error && (
+            {analysisError && (
               <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-lg">
                 <div className="flex items-center gap-2 mb-2">
                   <AlertCircle className="w-5 h-5 text-red-600" />
-                  <p className="font-semibold text-red-800">Erro no Upload</p>
+                  <p className="font-semibold text-red-800">Erro na Análise</p>
                 </div>
                 <p className="text-sm text-red-700">
-                  {uploadMutation.error.message}
+                  {analysisError}
                 </p>
               </div>
             )}

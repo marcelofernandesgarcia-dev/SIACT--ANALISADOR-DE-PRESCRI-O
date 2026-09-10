@@ -92,10 +92,19 @@ mascaramento está correto sem conferir (ver Fase 4 da skill
   (`client/src/skills/skill-exportacao/excel-exporter.ts` gera arquivo de
   saída, nunca lê upload de planilha de usuário) — risco avaliado como
   baixo por esse motivo. Reabrir como urgente se o uso mudar.
-- **Upload em lote → análise**: `client/src/pages/BatchAnalysis.tsx`
-  valida e envia arquivos ao servidor, mas não há ainda conexão entre
-  esse envio e o pipeline de análise de prescrição — puramente upload por
-  ora.
+- **Upload em lote → análise — conectado em 10/09/2026**: nova rota
+  `POST /api/analyze-batch` (`server/routes/analyzeBatch.ts`) trata cada
+  arquivo do lote como um processo independente (extrai texto, mascara
+  LGPD, chama `analysisRouter.analyze` uma vez por arquivo — diferente de
+  passar múltiplos `texts` nessa procedure, que combina tudo numa análise
+  só, pensado pra várias páginas de UM processo). Extração de texto por
+  tipo de arquivo centralizada em `server/_core/textExtraction.ts`,
+  compartilhada com `/api/analyze`. `BatchAnalysisPage` renderiza um
+  `AnalysisResults` por arquivo. Verificado via requisição real
+  multipart (Node `fetch`/`FormData` — `curl` com anexo de arquivo falha
+  neste ambiente de sandbox, achado operacional novo, ver skill
+  `verificacao-pre-commit`); upload real via seletor nativo de arquivo
+  não é automatizável pelas ferramentas de browser disponíveis.
 - **Trilha de auditoria institucional**: `skill-audit/audit-core.ts`
   calcula compliance de verdade, mas guarda a trilha (`auditLogs`) só em
   memória da instância — perdida a cada reload. Não há ainda tabela no

@@ -8,6 +8,7 @@ import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import analyzeRouter from "../routes/analyze";
+import analyzeBatchRouter from "../routes/analyzeBatch";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -40,6 +41,7 @@ async function startServer() {
   registerOAuthRoutes(app);
   // Análise de documentos
   app.use("/api", analyzeRouter);
+  app.use("/api", analyzeBatchRouter);
   // tRPC API
   app.use(
     "/api/trpc",

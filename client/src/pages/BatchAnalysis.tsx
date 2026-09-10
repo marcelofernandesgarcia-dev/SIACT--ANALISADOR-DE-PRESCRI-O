@@ -1,13 +1,16 @@
-import { MultiFileUpload } from "@/components/MultiFileUpload";
+import { useState } from "react";
+import { MultiFileUpload, type BatchAnalysisFileResult } from "@/components/MultiFileUpload";
+import { AnalysisResults } from "@/components/AnalysisResults";
 import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { AlertCircle, CheckCircle2, FileText } from "lucide-react";
+import { AlertCircle, CheckCircle2, FileText, FileWarning } from "lucide-react";
+import { mapBackendAnalysisToFrontend } from "@/lib/analysisMapper";
 
 /**
  * Página de Análise em Batch
  * Permite selecionar e processar múltiplos arquivos simultaneamente
  */
 export function BatchAnalysisPage() {
+  const [batchResults, setBatchResults] = useState<BatchAnalysisFileResult[]>([]);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-6">
@@ -63,8 +66,35 @@ export function BatchAnalysisPage() {
 
         {/* Main Content */}
         <Card className="p-8 bg-white shadow-lg">
-          <MultiFileUpload />
+          <MultiFileUpload onAnalysisComplete={setBatchResults} />
         </Card>
+
+        {/* Resultados por arquivo */}
+        {batchResults.length > 0 && (
+          <div className="space-y-6">
+            <h2 className="text-2xl font-bold text-gray-900">
+              Resultados da Análise em Lote
+            </h2>
+            {batchResults.map((result) => (
+              <Card key={result.filename} className="p-6 bg-white shadow">
+                <div className="flex items-center gap-2 mb-4 pb-4 border-b">
+                  <FileText className="w-5 h-5 text-blue-600" />
+                  <h3 className="font-semibold text-gray-900">{result.filename}</h3>
+                </div>
+                {result.success ? (
+                  <AnalysisResults analysis={mapBackendAnalysisToFrontend(result)} loading={false} />
+                ) : (
+                  <div className="flex items-start gap-2 text-red-600">
+                    <FileWarning className="w-5 h-5 mt-0.5 flex-shrink-0" />
+                    <span className="text-sm">
+                      Falha ao analisar este arquivo: {result.error || "erro desconhecido"}
+                    </span>
+                  </div>
+                )}
+              </Card>
+            ))}
+          </div>
+        )}
 
         {/* Supported Formats */}
         <Card className="p-6 bg-blue-50 border-blue-200">
@@ -90,7 +120,7 @@ export function BatchAnalysisPage() {
             <ul className="space-y-2 text-sm text-gray-600">
               <li>✅ Drag-and-drop</li>
               <li>✅ Validação de tipo e tamanho (servidor)</li>
-              <li>✅ Envio em lote com status de sucesso/erro</li>
+              <li>✅ Análise de prescrição real por arquivo (Gemini + mascaramento LGPD)</li>
             </ul>
           </Card>
 
@@ -98,7 +128,7 @@ export function BatchAnalysisPage() {
             <h3 className="font-semibold text-gray-900 mb-3">Limites</h3>
             <ul className="space-y-2 text-sm text-gray-600">
               <li>⚡ Até 15 arquivos por vez</li>
-              <li>📦 100MB no total, 50MB por arquivo</li>
+              <li>📦 100MB por arquivo</li>
             </ul>
           </Card>
         </div>
@@ -116,14 +146,14 @@ export function BatchAnalysisPage() {
               tamanho total exibidos
             </li>
             <li>
-              <span className="font-semibold">3.</span> Clique em "Enviar"
-              para validar e enviar o lote ao servidor
+              <span className="font-semibold">3.</span> Clique em "Analisar"
+              para processar cada arquivo como um processo independente
             </li>
           </ol>
           <p className="text-xs text-gray-500 mt-3">
-            Este envio valida e armazena temporariamente os arquivos no
-            servidor -- a análise de prescrição em lote a partir deles ainda
-            não está conectada (ver plano de melhorias).
+            Cada arquivo é tratado como um processo distinto -- o texto é
+            extraído, mascarado (LGPD) e analisado pelo mesmo pipeline usado
+            no Analisador individual, um resultado de prescrição por arquivo.
           </p>
         </Card>
       </div>
