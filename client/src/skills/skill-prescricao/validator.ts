@@ -1,12 +1,14 @@
 // Arquivo: src/skills/skill-prescricao/validator.ts
-import { ProcessData } from '../../../types';
+import { ProcessData } from '../../_legacy-siact/types';
 import { PrescriptionPhase, TimelineEvent } from './types';
-import { TCU_CONFIG } from '../../../constants';
+import { TCU_CONFIG } from '../../_legacy-siact/constants';
 
 export interface ValidationResultExtended {
   phase: PrescriptionPhase;
   isPrescribed: boolean;
   yearsToDeadline: number;
+  isPrescribedIntercurrent: boolean;
+  intercurrentReferenceDate: Date | null;
   timeline: TimelineEvent[];
   auditLog: string[];
   qualityScore: number;
@@ -20,6 +22,36 @@ export function calculatePrescriptionDeadline(eventDate: Date): Date {
 
 export function checkPrescriptionStatus(eventDate: Date): boolean {
   const deadline = calculatePrescriptionDeadline(eventDate);
+  const now = new Date();
+  return now > deadline;
+}
+
+/**
+ * Prescrição INTERCORRENTE (Resolução TCU 344/2022, Art. 7º): 3 anos de
+ * hiato sem movimentação processual -- diferente da principal, que conta
+ * a partir do fato gerador. Mesma fórmula (data de referência + N anos)
+ * usada em client/src/components/PrescriptionCalculator.tsx (calculadora
+ * avulsa), aqui aplicada a partir do ÚLTIMO evento registrado na timeline
+ * (referenceDate), já que o pipeline de análise tem o histórico completo
+ * de eventos disponível -- a calculadora avulsa não tem essa informação
+ * (só recebe uma data manual), por isso lá o usuário escolhe o tipo e
+ * informa a própria data de referência.
+ *
+ * Nota: a regra TCU real de hiato considera o intervalo entre CADA par de
+ * eventos sucessivos (não só o último), e mero expediente (vistas,
+ * certidões) não interrompe a contagem -- ver EVENT_LABELS.MERO_EXPEDIENTE
+ * em constants.ts. Esta função cobre o caso mais comum (hiato desde o
+ * último evento válido) mas não substitui uma varredura de todos os
+ * intervalos; ver Etapa 7 (plano de melhorias) para esse refinamento.
+ */
+export function calculateIntercurrentDeadline(referenceDate: Date): Date {
+  const deadline = new Date(referenceDate);
+  deadline.setFullYear(deadline.getFullYear() + TCU_CONFIG.PRESCRIPTION_INTERCURRENT_YEARS);
+  return deadline;
+}
+
+export function checkIntercurrentPrescriptionStatus(referenceDate: Date): boolean {
+  const deadline = calculateIntercurrentDeadline(referenceDate);
   const now = new Date();
   return now > deadline;
 }
@@ -87,15 +119,35 @@ export function validatePrescription(data: ProcessData): ValidationResultExtende
   }
 
   phase = PrescriptionPhase.PRESCRIPTION;
-  auditLog.push('Fase PRESCRIPTION: Calculando prescrição');
+  auditLog.push('Fase PRESCRIPTION: Calculando prescrição principal');
   let isPrescribed = false;
   let yearsToDeadline = 0;
-  
+
   if (data.dateOfFact) {
     const eventDate = new Date(data.dateOfFact + 'T00:00:00');
     isPrescribed = checkPrescriptionStatus(eventDate);
     const deadline = calculatePrescriptionDeadline(eventDate);
     yearsToDeadline = calculateYearsGap(new Date(), deadline);
+  }
+
+  auditLog.push('Fase PRESCRIPTION: Calculando prescrição intercorrente');
+  let isPrescribedIntercurrent = false;
+  let intercurrentReferenceDate: Date | null = null;
+
+  if (data.events && data.events.length > 0) {
+    // Referência = evento mais recente com data válida (hiato desde a
+    // última movimentação processual) -- ver nota em
+    // calculateIntercurrentDeadline sobre a simplificação assumida aqui.
+    const eventDates = data.events
+      .filter(e => e.date)
+      .map(e => new Date(e.date + 'T00:00:00'));
+    if (eventDates.length > 0) {
+      intercurrentReferenceDate = new Date(Math.max(...eventDates.map(d => d.getTime())));
+      isPrescribedIntercurrent = checkIntercurrentPrescriptionStatus(intercurrentReferenceDate);
+    }
+  } else if (data.dateOfFact) {
+    intercurrentReferenceDate = new Date(data.dateOfFact + 'T00:00:00');
+    isPrescribedIntercurrent = checkIntercurrentPrescriptionStatus(intercurrentReferenceDate);
   }
 
   phase = PrescriptionPhase.BAP_REVIEW;
@@ -112,6 +164,8 @@ export function validatePrescription(data: ProcessData): ValidationResultExtende
     phase,
     isPrescribed,
     yearsToDeadline,
+    isPrescribedIntercurrent,
+    intercurrentReferenceDate,
     timeline,
     auditLog,
     qualityScore: Math.max(0, qualityScore),

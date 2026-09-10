@@ -1,6 +1,6 @@
 // Arquivo: src/skills/skill-prescricao/validation.ts
-import { ProcessData } from '../../../types';
-import { TCU_CONFIG } from '../../../constants';
+import { ProcessData } from '../../_legacy-siact/types';
+import { TCU_CONFIG } from '../../_legacy-siact/constants';
 
 export interface ValidationResult {
   isValid: boolean;

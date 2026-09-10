@@ -2,21 +2,32 @@ import { useState, useMemo } from 'react';
 import { Calendar, AlertTriangle, CheckCircle, Clock } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import {
+  calculatePrescriptionDeadline,
+  calculateIntercurrentDeadline,
+} from '@/skills/skill-prescricao/validator';
+import { TCU_CONFIG } from '@/_legacy-siact/constants';
 
 export function PrescriptionCalculator() {
   const [startDate, setStartDate] = useState<string>('');
   const [processType, setProcessType] = useState<'principal' | 'intercorrente'>('principal');
 
+  // Cálculo delegado a client/src/skills/skill-prescricao/validator.ts --
+  // única fonte de verdade pro prazo de prescrição, compartilhada com o
+  // pipeline de análise (Etapa 5 da unificação, evita a mesma fórmula
+  // duplicada em dois lugares divergindo com o tempo).
   const calculations = useMemo(() => {
     if (!startDate) return null;
 
     const start = new Date(startDate);
     const today = new Date();
 
-    // Prescrição Principal: 5 anos
-    const prescriptionYears = processType === 'principal' ? 5 : 3;
-    const prescriptionDate = new Date(start);
-    prescriptionDate.setFullYear(prescriptionDate.getFullYear() + prescriptionYears);
+    const prescriptionYears = processType === 'principal'
+      ? TCU_CONFIG.PRESCRIPTION_MAIN_YEARS
+      : TCU_CONFIG.PRESCRIPTION_INTERCURRENT_YEARS;
+    const prescriptionDate = processType === 'principal'
+      ? calculatePrescriptionDeadline(start)
+      : calculateIntercurrentDeadline(start);
 
     // Alerta: 6 meses antes da prescrição
     const alertDate = new Date(prescriptionDate);
