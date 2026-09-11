@@ -62,13 +62,19 @@ const maskDebtValue = (value: number): string => {
  */
 const maskEventDescription = (description: string): string => {
   if (!description) return description;
-  
+
   // Padrão simples: remover nomes próprios (palavras capitalizadas)
   // Mais sofisticado seria usar NLP, mas por segurança vamos ser conservadores
   let masked = description;
-  
-  // Remover padrões comuns de nomes
-  masked = masked.replace(/\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\b/g, '[NOME]');
+
+  // Remover padrões comuns de nomes -- exige 2+ palavras capitalizadas
+  // consecutivas (ex: "João Silva"). Achado no smoke test de 10/09/2026
+  // (Etapa 3, Minuta de Parecer): a versão anterior ([A-Z][a-z]+ isolado)
+  // mascarava QUALQUER palavra capitalizada, incluindo início de frase
+  // comum em português ("Fato gerador" virava "[NOME] gerador") --
+  // ainda seguro do ponto de vista de LGPD (só over-masking, nunca
+  // vazamento), mas destruía a legibilidade do texto pro parecer.
+  masked = masked.replace(/\b[A-ZÀ-Ú][a-zà-ú]+(?:\s+[A-ZÀ-Ú][a-zà-ú]+)+\b/g, '[NOME]');
   
   // Remover CPF
   masked = masked.replace(/\d{3}\.\d{3}\.\d{3}-\d{2}/g, '[CPF]');

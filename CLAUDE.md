@@ -77,11 +77,9 @@ em `server/src/services/{geminiService,analyzeService}.ts` e
 via `maskProcessData`/`sanitizeText` de `server/src/middleware/dataMasking.ts`
 (esse arquivo SIM é usado — é onde `sanitizeText` vive, importado por
 `analysis.ts`/`chat.ts`/`quesitos.ts` via `../src/middleware/dataMasking`).
-`geminiService.ts::generateLegalOpinion` já é quase exatamente o que a
-Etapa 3 (Minuta de Parecer) precisa — só tem `model: 'gemini-pro'`
-hardcoded (descontinuado, mesmo bug já corrigido em outros lugares na
-unificação) — trocar por `'gemini-2.0-flash'` antes de usar.
-`analyzeService.ts::extractProcessData` é regex simples (bem mais fraco
+`geminiService.ts::generateLegalOpinion` já era quase exatamente o que a
+Etapa 3 (Minuta de Parecer) precisava — religado em 10/09/2026, ver
+entrada abaixo. `analyzeService.ts::extractProcessData` é regex simples (bem mais fraco
 que a extração via IA que a Etapa 2 portou) — não reutilizar essa parte.
 `prescriptionAnalyzer.ts::checkPrescription` tem o mesmo bug que
 `skill-prescricao/validator.ts` tinha antes de ser corrigido nesta sessão
@@ -108,6 +106,26 @@ checkPrescription` (já correto) como referência.
   erro claro, não quebra) foi testada; testar a extração de verdade
   contra um documento de exemplo assim que houver uma chave disponível,
   antes de confiar no formato exato da resposta.
+- **`analysis.generateOpinion` (Etapa 3, 10/09/2026) — Minuta de
+  Parecer, prioridade máxima do usuário**: nova procedure em
+  `server/routers/analysis.ts`, religa
+  `server/src/services/geminiService.ts::processAnalysis` (já escrito,
+  nunca conectado a rota nenhuma antes disso). Corrigido `model:
+  'gemini-pro'` (descontinuado) → `'gemini-2.0-flash'`. Cai em parecer
+  offline (texto gerado localmente, sem IA) se `GEMINI_API_KEY` não
+  estiver configurada ou a chamada falhar — nunca quebra o fluxo.
+  **Bug real achado e corrigido no smoke test**: `maskEventDescription`
+  em `server/src/middleware/dataMasking.ts` mascarava QUALQUER palavra
+  capitalizada como `[NOME]` (regex `[A-Z][a-z]+` isolado), incluindo
+  início comum de frase em português ("Fato gerador" virava "[NOME]
+  gerador") — seguro do ponto de vista LGPD (só over-masking, nunca
+  vazamento) mas destruía a legibilidade do texto enviado ao Gemini.
+  Corrigido para exigir 2+ palavras capitalizadas consecutivas (só
+  nomes completos tipo "João Silva"), verificado via requisição real
+  (modo offline, já que não há `GEMINI_API_KEY` neste ambiente) antes e
+  depois da correção. A geração de parecer via IA de verdade (não o
+  fallback offline) ainda não foi verificada contra o Gemini real pelo
+  mesmo motivo.
 
 ## Lacunas conhecidas (não presumir que estão resolvidas)
 

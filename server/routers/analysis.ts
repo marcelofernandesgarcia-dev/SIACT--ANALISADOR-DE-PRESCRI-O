@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { publicProcedure, router } from '../_core/trpc';
 import { GoogleGenerativeAI, SchemaType } from '@google/generative-ai';
 import { sanitizeText } from '../src/middleware/dataMasking';
+import { processAnalysis } from '../src/services/geminiService';
 
 type TextContent = { type: 'text'; text: string };
 type ImageContent = { type: 'image_url'; image_url: { url: string; detail?: 'auto' | 'low' | 'high' } };
@@ -55,6 +56,59 @@ type AnalysisResponse = z.infer<typeof AnalysisResponseSchema>;
 // Schema de entrada para extractFull (extração rica de dados do processo)
 const ExtractFullInputSchema = z.object({
   text: z.string().min(50, 'Texto insuficiente para extração (mínimo 50 caracteres)'),
+});
+
+// Schema de entrada para generateOpinion (Minuta de Parecer) -- espelha
+// shared/analyzer-types.ts::ProcessData/FinalAnalysis, só os campos
+// realmente usados por maskProcessData()/generateLegalOpinion() em
+// server/src/services/{dataMasking,geminiService}.ts.
+const ProcessEventInputSchema = z.object({
+  id: z.string(),
+  date: z.string(),
+  type: z.string(),
+  description: z.string(),
+  isInterruptive: z.boolean(),
+  location: z.string().optional(),
+  seiNumber: z.string().optional(),
+  pageNumber: z.number().optional(),
+  processNumber: z.string().optional(),
+});
+
+const BAPDataInputSchema = z.object({
+  isEligible: z.boolean(),
+  paralysisYears: z.number(),
+  debtBelowLimit: z.boolean(),
+  noCGUCertification: z.boolean(),
+  checklist: z.array(z.object({
+    id: z.string(),
+    itemDescription: z.string(),
+    location: z.string(),
+    status: z.string(),
+    isValidated: z.boolean().optional(),
+  })),
+}).optional();
+
+const AnalysisStepResultInputSchema = z.object({
+  stepName: z.string(),
+  passed: z.boolean(),
+  details: z.array(z.string()),
+  status: z.string(),
+});
+
+const GenerateOpinionInputSchema = z.object({
+  processData: z.object({
+    processNumber: z.string(),
+    debtValue: z.number(),
+    dateOfFact: z.string(),
+    events: z.array(ProcessEventInputSchema),
+    bapData: BAPDataInputSchema,
+  }),
+  analysis: z.object({
+    admissibility: AnalysisStepResultInputSchema,
+    prescription: AnalysisStepResultInputSchema,
+    bapEligibility: AnalysisStepResultInputSchema,
+    validation: AnalysisStepResultInputSchema.optional(),
+  }),
 });
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
@@ -425,6 +479,39 @@ export const analysisRouter = router({
             checklist: [],
           },
           events,
+        };
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Erro desconhecido';
+        return {
+          success: false,
+          error: errorMessage,
+        };
+      }
+    }),
+
+  /**
+   * Gera a Minuta de Parecer (coração do produto, conforme o vídeo de
+   * referência) -- Etapa 3 do plano de restabelecimento do Analisador
+   * (10/09/2026). Religa server/src/services/geminiService.ts::
+   * processAnalysis, já escrito e já mascarando corretamente
+   * (maskProcessData) antes de qualquer chamada ao Gemini -- só precisou
+   * corrigir o modelo 'gemini-pro' (descontinuado) para 'gemini-2.0-flash'.
+   * Cai em parecer offline (gerado localmente, sem IA) se GEMINI_API_KEY
+   * não estiver configurada ou a chamada falhar -- nunca quebra o fluxo.
+   */
+  generateOpinion: publicProcedure
+    .input(GenerateOpinionInputSchema)
+    .mutation(async ({ input }) => {
+      try {
+        const { analysis, aiParecer, maskedData } = await processAnalysis(
+          input.processData as any,
+          input.analysis as any
+        );
+        return {
+          success: true,
+          aiParecer: aiParecer || null,
+          maskedData,
+          analysis,
         };
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : 'Erro desconhecido';

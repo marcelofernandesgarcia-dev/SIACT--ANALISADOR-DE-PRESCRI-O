@@ -30,7 +30,11 @@ export async function generateLegalOpinion(
   }
 
   try {
-    const model = genAI.getGenerativeModel({ model: 'gemini-pro' });
+    // Achado do audit de 10/09/2026 (CLAUDE.md): 'gemini-pro' foi
+    // descontinuado, mesmo bug ja corrigido em outros pontos da
+    // unificacao -- alinhado ao modelo usado em analysis.ts/chat.ts/
+    // quesitos.ts.
+    const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
 
     const prompt = `
 Você é um especialista em direito administrativo e prescrição de dívidas públicas.
