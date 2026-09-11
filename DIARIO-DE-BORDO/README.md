@@ -170,3 +170,4 @@ da unificação.
 | [2026-09-11-004](2026-09-11-004-etapa-6-exportacao-religada.md) | 2026-09-11 | Etapa 6: exportação DOCX/XLSX/PDF religada no Analisador (mobile pendente de reconfirmação) | codificação |
 | [2026-09-11-005](2026-09-11-005-etapa-7-comparacao-dashboard-frota.md) | 2026-09-11 | Etapa 7: comparação /dashboard vs. "Frota" antigo — achado de persistência ausente, sem código | Planejamento |
 | [2026-09-11-006](2026-09-11-006-etapa-8-e-8b-verificacao-visual-e-gaps-religados.md) | 2026-09-11 | Etapa 8/8b: verificação visual (vídeo via OpenCV) + nav, Chat Assistente, Guia BAP e Auditoria de Integridade religados | codificação |
+| [2026-09-11-007](2026-09-11-007-etapa-9-fechamento-do-plano-de-restabelecimento.md) | 2026-09-11 | Etapa 9 (marco): plano de restabelecimento do Analisador conforme vídeo de referência — fechado | marco |

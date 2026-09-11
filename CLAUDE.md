@@ -60,14 +60,27 @@ documento de exemplo antes de considerar pronto, nunca assumir que o
 mascaramento está correto sem conferir (ver Fase 4 da skill
 `verificacao-pre-commit`).
 
-## Restabelecimento do Analisador conforme vídeo de referência (10/09/2026)
+## Restabelecimento do Analisador conforme vídeo de referência (10-11/09/2026) — CONCLUÍDO
 
-O app ao vivo é bem mais raso que o demonstrado num vídeo de referência
-(`SIACT- ANALISADOR DE PRESCRIÇÃO (BAP).webm`) que mostra o app original
-`SIACT--ANALISADOR-DE-PRESCRI-O`, cujo código-fonte inteiro sobrevive em
-`client/src/_legacy-siact/App.tsx` (excluído da build). Plano de
-reconciliação em andamento, etapa por etapa — ver
-`DIARIO-DE-BORDO/` para o detalhamento de cada etapa concluída.
+O app ao vivo estava bem mais raso que o demonstrado num vídeo de
+referência (`SIACT- ANALISADOR DE PRESCRIÇÃO (BAP).webm`) que mostra o
+app original `SIACT--ANALISADOR-DE-PRESCRI-O`, cujo código-fonte inteiro
+sobrevive em `client/src/_legacy-siact/App.tsx` (excluído da build).
+Plano de reconciliação de 9 etapas (1-4 backend, 5a-5d Analyzer.tsx,
+6 exportação, 7 comparação de dashboard, 8/8b verificação visual +
+gaps) **concluído em 11/09/2026** — ver `DIARIO-DE-BORDO/` para o
+detalhamento de cada etapa (entradas de 10/09 e 11/09/2026) e a lista
+abaixo para o resumo técnico de cada uma.
+
+**Não presumir que "concluído" significa "sem lacunas"** — várias
+decisões de escopo foram tomadas deliberadamente ao longo do caminho
+(ver "Fora de escopo" ao final desta seção e a seção "Lacunas
+conhecidas" logo abaixo); e pelo menos 3 pontos seguem **não
+verificados contra o Gemini real** neste ambiente por falta de
+`GEMINI_API_KEY` (extração rica, geração de parecer, classificação de
+evento, chat — testar contra a IA de verdade assim que houver uma
+chave disponível, antes de confiar no formato exato das respostas de
+cada um).
 
 **Achado relevante para quem continuar esse trabalho**: existe um
 SEGUNDO pipeline de análise, paralelo e nunca conectado a nenhuma rota,
@@ -282,6 +295,22 @@ checkPrescription` (já correto) como referência.
     badge verde/âmbar corresponde exatamente ao valor do campo,
     revertido antes do commit). Mobile reconferido (nav em grade 2x2,
     chat e `InfoModal` sem overflow em 375px).
+
+**Fora de escopo desta reconciliação (decisões explícitas do usuário,
+não esquecimento)** — não implementar sem antes confirmar que a
+decisão mudou de verdade:
+- Aba "Frota" / persistência de análises no `/dashboard` (achado e
+  decisão da Etapa 7 — ver "Lacunas conhecidas" abaixo).
+- Painel de administrador (`AdminAuth`/`AdminPanel`) e aba
+  "Administrador" na nav.
+- Link externo "Portal BAP" (aponta pra um domínio Manus morto).
+- Botão "Reprocessar IA" (dependeria de manter o texto bruto do PDF em
+  cache entre chamadas — decisão consciente da Etapa 2 de não manter
+  esse estado).
+- `pdfMetadata` completo (tabela de título/nº de páginas por arquivo
+  extraída no cliente pelo app original) — nossa extração é
+  server-side e não gera esse metadado; só o nome do arquivo é
+  mostrado.
 
 ## Lacunas conhecidas (não presumir que estão resolvidas)
 
