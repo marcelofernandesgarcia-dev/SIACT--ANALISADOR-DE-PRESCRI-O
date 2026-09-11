@@ -276,7 +276,15 @@ Peça validação explícita do usuário antes de, mesmo que pareça óbvio:
 
 ## Cofre Obsidian "Cerebro"
 
-Diferente de outros projetos DTPAR/SIACT, este repositório ainda não tem
-nota própria no cofre Obsidian "Cerebro" — se uma for criada, documentar
-aqui o caminho e o protocolo de manutenção, seguindo o padrão já usado em
-`Consultoria-de-Bolso---MROSC-SIACT-` e `GESTAO-DE-PARCERIAS-TRANSFEREGOV`.
+Nota própria criada em 11/09/2026 em `Projetos/siact-analisador-prescricao/`
+(fora deste repositório, no cofre Obsidian "Cerebro" do usuário), mesmo
+padrão de `consultoria-bolso-mrosc-siact` e `GESTAO-DE-PARCERIAS-TRANSFEREGOV`:
+`00 - Mapa do Projeto.md`, `01 - Estado Atual.md` (sobrescrita, não
+histórico), `02 - Pendências.md` (checklist vivo) e `03 - Linha do Tempo.md`
+(log compacto por marco, linkando o Diário de Bordo deste repo no GitHub).
+Protocolo de manutenção: ao concluir um marco relevante (etapa do plano de
+reconciliação, achado de segurança, decisão importante), atualizar
+`01 - Estado Atual.md` e adicionar entrada em `03 - Linha do Tempo.md`;
+marcar itens resolvidos em `02 - Pendências.md` com `[x]` (nunca apagar a
+linha). Não confundir com `Projetos/siact-hub/` (app diferente, sem
+relação de tema) no mesmo cofre.
