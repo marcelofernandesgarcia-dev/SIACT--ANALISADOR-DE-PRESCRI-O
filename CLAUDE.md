@@ -229,6 +229,59 @@ checkPrescription` (já correto) como referência.
   concluída** (painel do navegador ficou oculto no meio do teste,
   fora de controle) — mesma pendência já registrada na Etapa 5d,
   reconferir as duas juntas na Etapa 8.
+- **Etapa 8 (11/09/2026) — verificação visual completa**: vídeo de
+  referência baixado localmente pelo usuário (o player do SharePoint
+  não carregava no navegador automatizado) e mapeado frame a frame via
+  OpenCV (`py -m pip install opencv-python-headless`, sem `ffmpeg`
+  disponível). Reconfirmadas as Etapas 5d e 6 no mobile (screenshot
+  real em 375px, sem overflow). **Nota de versão**: o vídeo mostra
+  "v7.9.3" no rodapé; `_legacy-siact/App.tsx` é v7.9.6 (mais recente)
+  — onde os dois divergem (ex.: vídeo mostra exportação
+  "TXT/DOCX/PDF", código final usa "DOCX/XLSX/PDF"), o código
+  prevalece. A comparação achou peças do app original nunca portadas
+  ao plano de 9 etapas — religadas na Etapa 8b (ver abaixo).
+- **Etapa 8b (11/09/2026) — gaps da Etapa 8 religados**: usuário pediu
+  para implementar tudo. Achado que reduziu bastante o trabalho: três
+  componentes que a UI original usava —
+  `client/src/components/BAPGuideCard.tsx`, `AIChatBox.tsx` e
+  `InfoModal.tsx` (653 linhas, guia completo com todo o conteúdo
+  normativo do vídeo) — **já existiam prontos e completos**, órfãos
+  desde a unificação; e o `chatRouter`
+  (`server/routers/chat.ts`, já mascarado LGPD) só nunca tinha sido
+  ligado a nenhuma tela. Nada disso foi recriado do zero.
+  - Barra de navegação (Análise Técnica | Chat Assistente | Nova
+    Análise | Guia e Informações) no header de `Analyzer.tsx`.
+    **Fora do escopo** (decisões já tomadas antes, ou sem equivalente
+    atual): aba "Frota" (decisão da Etapa 7), link "Portal BAP"
+    (domínio Manus morto), aba/fluxo "Administrador" (decisão já
+    registrada acima), botão "Reprocessar IA" (dependeria de manter o
+    texto bruto do PDF em cache, estado que a Etapa 2 decidiu
+    conscientemente não manter).
+  - Chat Assistente religado via novo `POST /api/chat`
+    (`server/routes/chat.ts`) — REST em vez de `trpc.chat.sendMessage`
+    direto, aplicado **proativamente** (não só depois de reproduzir o
+    erro): `chatRouter` já era exportado com `as any` no próprio
+    arquivo, sinal do mesmo problema de inferência de tipo da Etapa 5b.
+  - `BAPGuideCard` religado na coluna esquerda, `InfoModal` religado ao
+    botão "Guia e Informações" e ao `BAPGuideCard`.
+  - "Auditoria de Integridade (IA)" (badges de `data.validationFlags`)
+    e "Análise de Arquivos e Processos" (`data.documentSummary`) —
+    campos que a extração via IA já retornava mas a tela nunca
+    mostrava. **Simplificação assumida**: `pdfMetadata` completo
+    (tabela de título/páginas por arquivo, extraída no cliente pelo
+    app original) não foi portado — nossa extração é server-side e não
+    gera esse metadado; mostra só o nome do arquivo enviado.
+  - **Verificado de ponta a ponta**: `pnpm run check` limpo; no
+    navegador, `InfoModal` abre com o conteúdo real completo, Chat
+    Assistente troca de tela e `POST /api/chat` retorna `200` com
+    degradação graciosa ("GEMINI_API_KEY não configurada no
+    servidor" — mesmo padrão das outras 4 features de IA), "Nova
+    Análise" reseta tudo, `BAPGuideCard` aparece. `validationFlags`/
+    `documentSummary` testados com o mesmo truque de valor temporário
+    da Etapa 6 (setado, confirmado via inspeção de classes CSS reais —
+    badge verde/âmbar corresponde exatamente ao valor do campo,
+    revertido antes do commit). Mobile reconferido (nav em grade 2x2,
+    chat e `InfoModal` sem overflow em 375px).
 
 ## Lacunas conhecidas (não presumir que estão resolvidas)
 

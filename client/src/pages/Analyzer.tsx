@@ -42,7 +42,7 @@
  * apagado quando o usuário edita um campo depois de já ter gerado a
  * minuta).
  *
- * Etapa 6 (esta, 11/09/2026): exportação DOCX/XLSX/PDF religada via
+ * Etapa 6 (11/09/2026): exportação DOCX/XLSX/PDF religada via
  * `@/skills/skill-exportacao` (100% client-side, gera o Blob e baixa
  * no navegador -- não depende de rota nenhuma no servidor, diferente
  * das etapas anteriores). Botões travados até todo item do checklist
@@ -53,6 +53,38 @@
  * **não verificada neste ambiente** pelo mesmo motivo do `BAPPanel` na
  * Etapa 5c -- só a renderização e o estado desabilitado dos botões
  * foram confirmados no navegador.
+ *
+ * Etapa 8b (esta, 11/09/2026): comparação tela a tela com o vídeo de
+ * referência (baixado localmente e mapeado frame a frame via OpenCV,
+ * já que o player do SharePoint não carregava no navegador
+ * automatizado) achou peças do app original nunca portadas ao plano de
+ * 9 etapas -- religadas nesta etapa:
+ * - Barra de navegação (Análise Técnica | Chat Assistente | Nova
+ *   Análise | Guia e Informações). Fora do escopo: aba "Frota"
+ *   (decisão da Etapa 7), link "Portal BAP" (domínio Manus morto),
+ *   aba/fluxo "Administrador" (decisão já registrada abaixo), botão
+ *   "Reprocessar IA" (dependeria de manter o texto bruto do PDF em
+ *   cache, estado que a Etapa 2 decidiu conscientemente não manter).
+ * - Chat Assistente: `AIChatBox.tsx` + `chatRouter` (ambos já existiam
+ *   prontos e órfãos) religados via novo `POST /api/chat` (REST pelo
+ *   mesmo motivo da Etapa 5b -- `chatRouter` já era exportado com `as
+ *   any` no próprio arquivo, sinal do mesmo problema de inferência).
+ * - `BAPGuideCard.tsx` (já existia pronto) religado na coluna
+ *   esquerda.
+ * - `InfoModal.tsx` (já existia pronto, 653 linhas com todo o conteúdo
+ *   normativo do vídeo) religado ao botão "Guia e Informações" e ao
+ *   `BAPGuideCard`.
+ * - "Auditoria de Integridade (IA)" (badges de `data.validationFlags`)
+ *   e "Análise de Arquivos e Processos" (`data.documentSummary`) --
+ *   campos que a extração via IA já retornava mas a tela nunca
+ *   mostrava. Simplificação assumida: `pdfMetadata` completo (tabela
+ *   de título/páginas por arquivo do app original, extraída no
+ *   cliente) não foi portado -- nossa extração é server-side e não
+ *   gera esse metadado; mostra só o nome do arquivo enviado.
+ * Nota sobre versão: o vídeo mostra "v7.9.3" no rodapé; o código
+ * congelado em `_legacy-siact/App.tsx` é v7.9.6 (mais recente) -- onde
+ * os dois divergem (ex: vídeo mostra exportação "TXT/DOCX/PDF", código
+ * final usa "DOCX/XLSX/PDF"), o código prevalece.
  */
 
 import { useEffect, useState } from 'react';
@@ -71,6 +103,9 @@ import {
   FileText,
   FileSpreadsheet,
   FileDown,
+  BarChart3,
+  MessageCircle,
+  Info,
 } from 'lucide-react';
 import { nanoid } from 'nanoid';
 import { EventType, type FinalAnalysis, type ProcessData, type ProcessEvent } from '@/_legacy-siact/types';
@@ -81,6 +116,9 @@ import { AnalysisResultCard } from '@/components/AnalysisResultCard';
 import { BAPPanel } from '@/components/BAPPanel';
 import BAPChecklist from '@/components/BAPChecklist';
 import { exportManager, ExportFormat, ReportType } from '@/skills/skill-exportacao';
+import BAPGuideCard from '@/components/BAPGuideCard';
+import InfoModal from '@/components/InfoModal';
+import { AIChatBox, type Message } from '@/components/AIChatBox';
 
 const INITIAL_DATA: Partial<ProcessData> = {
   processNumber: '',
@@ -109,6 +147,58 @@ export function Analyzer() {
   const [opinionError, setOpinionError] = useState<string | null>(null);
   const [exportingFormat, setExportingFormat] = useState<'docx' | 'xlsx' | 'pdf' | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'analysis' | 'chat'>('analysis');
+  const [isInfoModalOpen, setIsInfoModalOpen] = useState(false);
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [chatMessages, setChatMessages] = useState<Message[]>([]);
+  const [isChatLoading, setIsChatLoading] = useState(false);
+
+  const handleReset = () => {
+    setData(INITIAL_DATA);
+    setAnalysis(null);
+    setClassifyMessage(null);
+    setUploadedFileName(null);
+    setChatMessages([]);
+    setActiveTab('analysis');
+  };
+
+  const handleSendChatMessage = async (content: string) => {
+    const newMessages: Message[] = [...chatMessages, { role: 'user', content }];
+    setChatMessages(newMessages);
+    setIsChatLoading(true);
+    try {
+      const processContext = {
+        processNumber: data.processNumber,
+        processPhase: data.processPhase,
+        isTCE: data.isTCE,
+        eTceNumber: data.eTceNumber,
+        pageNumber: data.pageNumber,
+        debtValue: data.debtValue,
+        prescriptionStartPremise: data.prescriptionStartPremise,
+        prescriptionStartDate: data.prescriptionStartDate,
+        prescriptionStatus: analysis?.prescription.status,
+        admissibilityStatus: analysis?.admissibility.status,
+        bapStatus: analysis?.bapEligibility.status,
+      };
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: newMessages, processContext }),
+      });
+      const result = await response.json();
+      setChatMessages((prev) => [
+        ...prev,
+        { role: 'assistant', content: result.content || 'Sem resposta do assistente.' },
+      ]);
+    } catch (err) {
+      setChatMessages((prev) => [
+        ...prev,
+        { role: 'assistant', content: err instanceof Error ? err.message : 'Erro ao enviar mensagem.' },
+      ]);
+    } finally {
+      setIsChatLoading(false);
+    }
+  };
 
   // Análise determinística local (sem IA) -- debounced, mesmo padrão do
   // app original (`_legacy-siact/App.tsx`). Preserva `aiParecer` já
@@ -284,6 +374,7 @@ export function Analyzer() {
 
     setIsExtracting(true);
     setExtractError(null);
+    setUploadedFileName(file.name);
 
     try {
       const formData = new FormData();
@@ -317,19 +408,71 @@ export function Analyzer() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-blue-50 to-white">
+      <InfoModal isOpen={isInfoModalOpen} onClose={() => setIsInfoModalOpen(false)} />
+
       {/* Header */}
-      <div className="bg-gradient-to-r from-blue-600 to-blue-800 text-white py-12">
+      <div className="bg-gradient-to-r from-blue-600 to-blue-800 text-white py-8">
         <div className="container mx-auto px-4">
-          <h1 className="text-4xl font-bold mb-2">
-            🔍 Analisador de Prescrição
-          </h1>
-          <p className="text-blue-100 text-lg">
-            Análise automática de prescrição em processos de Tomada de Contas Especial
-          </p>
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+              <h1 className="text-3xl md:text-4xl font-bold mb-1">🔍 Analisador de Prescrição</h1>
+              <p className="text-blue-100 text-sm md:text-lg">
+                Análise automática de prescrição em processos de Tomada de Contas Especial
+              </p>
+            </div>
+            <nav className="flex flex-wrap gap-2 bg-black/20 p-1.5 rounded-xl flex-shrink-0">
+              <button
+                onClick={() => setActiveTab('analysis')}
+                className={`px-4 py-2 rounded-lg text-sm font-bold transition flex items-center gap-2 ${
+                  activeTab === 'analysis' ? 'bg-white text-blue-700' : 'text-blue-100 hover:bg-white/10'
+                }`}
+              >
+                <BarChart3 className="w-4 h-4" /> Análise Técnica
+              </button>
+              <button
+                onClick={() => setActiveTab('chat')}
+                className={`px-4 py-2 rounded-lg text-sm font-bold transition flex items-center gap-2 ${
+                  activeTab === 'chat' ? 'bg-white text-blue-700' : 'text-blue-100 hover:bg-white/10'
+                }`}
+              >
+                <MessageCircle className="w-4 h-4" /> Chat Assistente
+              </button>
+              <button
+                onClick={handleReset}
+                className="px-4 py-2 rounded-lg text-sm font-bold transition flex items-center gap-2 text-red-100 border border-red-200/30 hover:bg-red-900/20"
+              >
+                <RotateCcw className="w-4 h-4" /> Nova Análise
+              </button>
+              <button
+                onClick={() => setIsInfoModalOpen(true)}
+                className="px-4 py-2 rounded-lg text-sm font-bold transition flex items-center gap-2 text-blue-100 border border-white/20 hover:bg-white/10"
+              >
+                <Info className="w-4 h-4" /> Guia e Informações
+              </button>
+            </nav>
+          </div>
         </div>
       </div>
 
-      {/* Main Content */}
+      {activeTab === 'chat' ? (
+        <div className="container mx-auto px-4 py-12">
+          <div className="max-w-4xl mx-auto">
+            <AIChatBox
+              messages={chatMessages}
+              onSendMessage={handleSendChatMessage}
+              isLoading={isChatLoading}
+              placeholder="Pergunte sobre o processo, prazos ou documentos..."
+              height="600px"
+              emptyStateMessage="Converse com o Assistente sobre o processo carregado"
+              suggestedPrompts={[
+                'Resuma o processo carregado',
+                'Quais são os principais riscos de prescrição?',
+                'Explique o marco inicial da prescrição identificado',
+              ]}
+            />
+          </div>
+        </div>
+      ) : (
       <div className="container mx-auto px-4 py-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Coluna Esquerda: Dados do Processo (~35%) */}
@@ -413,6 +556,48 @@ export function Analyzer() {
                         </ul>
                       </div>
                     )}
+
+                    {data.validationFlags && (
+                      <div className="pt-2 border-t border-gray-200">
+                        <p className="font-semibold text-gray-800 mb-2">Auditoria de Integridade (IA):</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          {[
+                            { flag: data.validationFlags.pageRepetition, label: 'Unicidade de Fólio' },
+                            { flag: data.validationFlags.materialityMismatch, label: 'Consistência de Débito' },
+                            { flag: data.validationFlags.borderlineIntercurrent, label: 'Hiato Crítico' },
+                            { flag: data.validationFlags.requiresHumanReview, label: 'Revisão Humana' },
+                          ].map(({ flag, label }) => (
+                            <div
+                              key={label}
+                              className={`flex items-center gap-1.5 text-xs px-2 py-1.5 rounded border ${
+                                flag
+                                  ? 'bg-amber-50 border-amber-200 text-amber-800'
+                                  : 'bg-green-50 border-green-200 text-green-800'
+                              }`}
+                            >
+                              {flag ? (
+                                <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+                              ) : (
+                                <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
+                              )}
+                              {label}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {data.documentSummary && (
+                      <div className="pt-2 border-t border-gray-200">
+                        <p className="font-semibold text-gray-800 flex items-center gap-1 mb-1">
+                          <FileText className="w-3.5 h-3.5" /> Análise de Arquivos e Processos
+                        </p>
+                        <p className="text-xs text-gray-700 whitespace-pre-wrap">{data.documentSummary}</p>
+                        {uploadedFileName && (
+                          <p className="text-[11px] text-gray-500 mt-1 italic">Arquivo: {uploadedFileName}</p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -463,6 +648,8 @@ export function Analyzer() {
                 </div>
               </div>
             </Card>
+
+            <BAPGuideCard onOpenFullGuide={() => setIsInfoModalOpen(true)} />
 
             {/* 2. Adicionar Evento Manual -- religado nesta etapa (5b) a analysis.classifyEvent */}
             <Card className="p-6">
@@ -604,11 +791,7 @@ export function Analyzer() {
                 <h2 className="text-lg font-semibold text-gray-900">Resultado da Análise</h2>
                 {analysis && (
                   <button
-                    onClick={() => {
-                      setData(INITIAL_DATA);
-                      setAnalysis(null);
-                      setClassifyMessage(null);
-                    }}
+                    onClick={handleReset}
                     className="text-gray-400 hover:text-red-500 flex-shrink-0"
                     title="Resetar"
                   >
@@ -739,6 +922,7 @@ export function Analyzer() {
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }
