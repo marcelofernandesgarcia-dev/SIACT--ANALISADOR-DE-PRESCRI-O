@@ -232,6 +232,28 @@ checkPrescription` (já correto) como referência.
 
 ## Lacunas conhecidas (não presumir que estão resolvidas)
 
+- **`/dashboard` desconectado do Analisador (achado na Etapa 7,
+  11/09/2026)**: comparado com o "Frota" do vídeo de referência
+  (`ProcessDashboard.tsx`, componente que **nunca existiu de fato
+  neste repositório** — mesmo caso do `AnalysisResultCard`, só uma
+  referência perdida em `_legacy-siact/App.tsx`). O `/dashboard` atual
+  (`client/src/pages/Dashboard.tsx`, 480 linhas) é estruturalmente bem
+  mais completo — KPIs, alertas de prescrição, busca/filtros, tabela
+  paginada, estatísticas por órgão, tudo consultando banco real via
+  `dashboard.getAnalyses`/`getPrescriptionAlerts`/`getOrganizationStats`
+  (`server/routers/dashboard.ts` → `server/db/analyses.ts`). **Mas**
+  `createAnalysis` (`server/db/analyses.ts`), a função que grava uma
+  análise na tabela `analyses`, **nunca é chamada em lugar nenhum do
+  código** — nenhuma análise feita em `/analisador`
+  (`extractFull`/`generateOpinion`/`classifyEvent`) persiste nada, então
+  `/dashboard` mostra "Nenhuma análise encontrada" na prática, mesmo
+  com toda a infraestrutura pronta. O botão de ação (⋮) de cada linha
+  da tabela também não tem `onClick` — não reabre o processo em lugar
+  nenhum, diferente do `onSelectProcess` do Frota original. **Decisão
+  do usuário (11/09/2026)**: não revivo o Frota antigo (seria um passo
+  atrás — ele só usava `localStorage`) nem mexo nisso agora — só
+  documentar e seguir. Reabrir se algum dia a persistência de análises
+  virar prioridade.
 - **`security-review`**: rodado pela primeira vez em 10/09/2026 — achou
   2 vulnerabilidades reais de mascaramento LGPD ausente (`chat.ts` e
   `gemini-service.ts`), corrigidas no mesmo dia. Não é uma execução
