@@ -33,21 +33,45 @@
  * (extração via Gemini) -- não verificável neste ambiente sem
  * `GEMINI_API_KEY`, só o cálculo local foi testado de ponta a ponta.
  *
- * Etapa 5d (esta, 11/09/2026): botão "Gerar Minuta de Parecer" religado
- * a `analysis.generateOpinion` via POST /api/generate-opinion (REST,
+ * Etapa 5d (11/09/2026): botão "Gerar Minuta de Parecer" religado a
+ * `analysis.generateOpinion` via POST /api/generate-opinion (REST,
  * mesmo motivo do `/api/classify-event` na Etapa 5b -- ver
  * `server/routes/generateOpinion.ts`). Texto gerado exibido abaixo dos
  * cards de resultado; preservado entre recálculos da análise
  * determinística (mesmo padrão do app original: `aiParecer` não é
  * apagado quando o usuário edita um campo depois de já ter gerado a
- * minuta). Botões de exportação (DOCX/XLSX/PDF) continuam placeholder
- * -- Etapa 6.
+ * minuta).
+ *
+ * Etapa 6 (esta, 11/09/2026): exportação DOCX/XLSX/PDF religada via
+ * `@/skills/skill-exportacao` (100% client-side, gera o Blob e baixa
+ * no navegador -- não depende de rota nenhuma no servidor, diferente
+ * das etapas anteriores). Botões travados até todo item do checklist
+ * BAP estar validado (`data.bapData.checklist.every(i => i.isValidated)`),
+ * regra exata do vídeo de referência -- sem `data.bapData` (extração
+ * via Gemini indisponível neste ambiente), os botões ficam sempre
+ * desabilitados por padrão seguro. Geração de DOCX/XLSX/PDF de verdade
+ * **não verificada neste ambiente** pelo mesmo motivo do `BAPPanel` na
+ * Etapa 5c -- só a renderização e o estado desabilitado dos botões
+ * foram confirmados no navegador.
  */
 
 import { useEffect, useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { AlertCircle, FileUp, Loader2, CheckCircle2, Clock, Plus, Brain, RotateCcw } from 'lucide-react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  FileUp,
+  Loader2,
+  CheckCircle2,
+  Clock,
+  Plus,
+  Brain,
+  RotateCcw,
+  FileText,
+  FileSpreadsheet,
+  FileDown,
+} from 'lucide-react';
 import { nanoid } from 'nanoid';
 import { EventType, type FinalAnalysis, type ProcessData, type ProcessEvent } from '@/_legacy-siact/types';
 import { EVENT_LABELS } from '@/_legacy-siact/constants';
@@ -56,6 +80,7 @@ import Timeline from '@/components/Timeline';
 import { AnalysisResultCard } from '@/components/AnalysisResultCard';
 import { BAPPanel } from '@/components/BAPPanel';
 import BAPChecklist from '@/components/BAPChecklist';
+import { exportManager, ExportFormat, ReportType } from '@/skills/skill-exportacao';
 
 const INITIAL_DATA: Partial<ProcessData> = {
   processNumber: '',
@@ -82,6 +107,8 @@ export function Analyzer() {
   const [analysis, setAnalysis] = useState<FinalAnalysis | null>(null);
   const [isGeneratingOpinion, setIsGeneratingOpinion] = useState(false);
   const [opinionError, setOpinionError] = useState<string | null>(null);
+  const [exportingFormat, setExportingFormat] = useState<'docx' | 'xlsx' | 'pdf' | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   // Análise determinística local (sem IA) -- debounced, mesmo padrão do
   // app original (`_legacy-siact/App.tsx`). Preserva `aiParecer` já
@@ -131,6 +158,50 @@ export function Analyzer() {
       setOpinionError(err instanceof Error ? err.message : 'Erro ao gerar a Minuta de Parecer.');
     } finally {
       setIsGeneratingOpinion(false);
+    }
+  };
+
+  const bapValidated = !!data.bapData && data.bapData.checklist.every((item) => item.isValidated);
+
+  const handleExport = async (format: 'docx' | 'xlsx' | 'pdf') => {
+    if (!analysis || !bapValidated) return;
+    setExportError(null);
+    setExportingFormat(format);
+    try {
+      const request = {
+        processNumber: data.processNumber || 'N/A',
+        processData: data,
+        analysisResult: analysis,
+        complianceResult: null,
+        config: {
+          format: format === 'pdf' ? ExportFormat.PDF : format === 'docx' ? ExportFormat.DOCX : ExportFormat.XLSX,
+          reportType: ReportType.FULL_ANALYSIS,
+          includeAppendices: true,
+          includeAuditTrail: true,
+          includeEvidence: true,
+          includeCharts: false,
+          signatureRequired: false,
+          pageOrientation: 'portrait' as const,
+          pageSize: 'A4' as const,
+          language: 'pt-BR' as const,
+        },
+        metadata: {
+          auditorName: 'Auditor',
+          auditorRole: 'Analista',
+          organizationName: 'MGI/DTPAR',
+          generatedAt: new Date().toISOString(),
+        },
+      };
+      const result = await exportManager.export(request as any);
+      if (result.success && result.blob) {
+        exportManager.downloadFile(result.blob, result.fileName);
+      } else {
+        setExportError(result.errors?.join(', ') || 'Falha na exportação.');
+      }
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : 'Erro ao exportar.');
+    } finally {
+      setExportingFormat(null);
     }
   };
 
@@ -593,12 +664,74 @@ export function Analyzer() {
                         {isGeneratingOpinion ? 'Gerando Minuta...' : 'Gerar Minuta de Parecer'}
                       </Button>
                     ) : (
-                      <div className="bg-gray-50 p-4 rounded text-sm text-gray-700 font-mono whitespace-pre-wrap break-words max-h-96 overflow-y-auto border border-gray-200">
-                        {analysis.aiParecer}
-                      </div>
-                    )}
+                      <>
+                        <div className="bg-gray-50 p-4 rounded text-sm text-gray-700 font-mono whitespace-pre-wrap break-words max-h-96 overflow-y-auto border border-gray-200">
+                          {analysis.aiParecer}
+                        </div>
 
-                    <p className="text-center text-xs text-gray-400 mt-3">Exportação (DOCX/XLSX/PDF) -- Etapa 6.</p>
+                        <div className="flex gap-2 mt-4">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={!bapValidated || exportingFormat === 'docx'}
+                            onClick={() => handleExport('docx')}
+                            title={!bapValidated ? 'Valide todos os itens do checklist BAP primeiro.' : ''}
+                            className="flex-1 flex items-center justify-center gap-1.5"
+                          >
+                            {exportingFormat === 'docx' ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <FileText className="w-4 h-4" />
+                            )}
+                            DOCX
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={!bapValidated || exportingFormat === 'xlsx'}
+                            onClick={() => handleExport('xlsx')}
+                            title={!bapValidated ? 'Valide todos os itens do checklist BAP primeiro.' : ''}
+                            className="flex-1 flex items-center justify-center gap-1.5"
+                          >
+                            {exportingFormat === 'xlsx' ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <FileSpreadsheet className="w-4 h-4" />
+                            )}
+                            XLSX
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={!bapValidated || exportingFormat === 'pdf'}
+                            onClick={() => handleExport('pdf')}
+                            title={!bapValidated ? 'Valide todos os itens do checklist BAP primeiro.' : ''}
+                            className="flex-1 flex items-center justify-center gap-1.5"
+                          >
+                            {exportingFormat === 'pdf' ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <FileDown className="w-4 h-4" />
+                            )}
+                            PDF
+                          </Button>
+                        </div>
+
+                        {exportError && (
+                          <div className="flex items-start gap-2 text-red-700 text-sm mt-3 bg-red-50 border border-red-200 rounded p-3">
+                            <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                            <span>{exportError}</span>
+                          </div>
+                        )}
+
+                        {!bapValidated && (
+                          <div className="flex items-start gap-2 text-amber-800 text-xs mt-3 bg-amber-50 border border-amber-200 rounded p-2.5">
+                            <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                            <span>Valide todos os itens do checklist BAP para liberar a exportação.</span>
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
                 </div>
               )}

@@ -167,3 +167,4 @@ da unificação.
 | [2026-09-11-001](2026-09-11-001-etapa-5b-adicionar-evento-manual-e-timeline-religados.md) | 2026-09-11 | Etapa 5b: "Adicionar Evento Manual" e Timeline religados no Analisador (achado: trpc.analysis.* quebra no cliente) | codificação |
 | [2026-09-11-002](2026-09-11-002-etapa-5c-resultado-da-analise-religado.md) | 2026-09-11 | Etapa 5c: "Resultado da Análise" religado no Analisador (achado: AnalysisResultCard nunca existiu no repo) | codificação |
 | [2026-09-11-003](2026-09-11-003-etapa-5d-minuta-de-parecer-religada.md) | 2026-09-11 | Etapa 5d: botão "Gerar Minuta de Parecer" religado no Analisador (mobile pendente de reconfirmação) | codificação |
+| [2026-09-11-004](2026-09-11-004-etapa-6-exportacao-religada.md) | 2026-09-11 | Etapa 6: exportação DOCX/XLSX/PDF religada no Analisador (mobile pendente de reconfirmação) | codificação |

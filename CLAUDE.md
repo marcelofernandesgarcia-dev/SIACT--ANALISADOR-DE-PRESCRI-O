@@ -210,6 +210,25 @@ checkPrescription` (já correto) como referência.
   `whitespace-pre-wrap break-words` já comprovada segura nos cards da
   Etapa 5c) — reconferir se algo parecer estranho no mobile. Botões de
   exportação (DOCX/XLSX/PDF) continuam placeholder — Etapa 6.
+- **Etapa 6 (11/09/2026)**: exportação DOCX/XLSX/PDF religada via
+  `@/skills/skill-exportacao` (`ExportManager`/`DOCXExporter`/
+  `ExcelExporter`/`PDFExporter`, todos client-side — gera o `Blob` no
+  navegador e baixa direto, sem rota de servidor). Botões aparecem
+  junto da Minuta de Parecer, travados por padrão
+  (`data.bapData.checklist.every(i => i.isValidated)`) — sem
+  `data.bapData` (extração via Gemini indisponível neste ambiente),
+  ficam sempre desabilitados, comportamento seguro por padrão.
+  **Verificado de ponta a ponta de verdade**: testado temporariamente
+  com o travamento forçado (`bapValidated = true`, revertido antes do
+  commit) — os 3 formatos geraram e baixaram sem nenhum erro de
+  console (`✅ Exportação registrada` × 3), confirmando que
+  `docx`/`xlsx`/`jspdf` funcionam corretamente neste bundle. Estado
+  desabilitado confirmado via inspeção direta (`button.disabled ===
+  true` nos 3 botões) quando `data.bapData` está ausente — esse é o
+  caso comum neste ambiente. **Checagem visual de mobile não
+  concluída** (painel do navegador ficou oculto no meio do teste,
+  fora de controle) — mesma pendência já registrada na Etapa 5d,
+  reconferir as duas juntas na Etapa 8.
 
 ## Lacunas conhecidas (não presumir que estão resolvidas)
 
