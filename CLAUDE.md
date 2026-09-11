@@ -194,6 +194,22 @@ checkPrescription` (já correto) como referência.
   foi testado de ponta a ponta (desktop + mobile, preenchendo
   Número do Processo/Valor/Data manualmente, sem depender de IA).
   Botão "Gerar Minuta de Parecer" continua placeholder — Etapa 5d.
+- **Etapa 5d (11/09/2026)**: botão "Gerar Minuta de Parecer" religado a
+  `analysis.generateOpinion` via `POST /api/generate-opinion`
+  (`server/routes/generateOpinion.ts`, mesmo motivo REST-em-vez-de-trpc
+  da Etapa 5b — confirmado que se repete aqui). Texto gerado exibido
+  numa caixa monoespaçada abaixo dos cards de resultado; `aiParecer`
+  preservado entre recálculos da análise determinística (o `useEffect`
+  da Etapa 5c só recalcula admissibilidade/prescrição/validação/BAP,
+  nunca apaga a minuta já gerada — mesmo padrão do app original).
+  Verificado de ponta a ponta no navegador (desktop): `POST
+  /api/generate-opinion` retornou `200 OK` com o parecer em modo
+  offline ("Modo Offline - Sem IA", sem `GEMINI_API_KEY` neste
+  ambiente), formatado corretamente. **Checagem visual de mobile não
+  repetida** após esse teste (a caixa da minuta usa a mesma classe
+  `whitespace-pre-wrap break-words` já comprovada segura nos cards da
+  Etapa 5c) — reconferir se algo parecer estranho no mobile. Botões de
+  exportação (DOCX/XLSX/PDF) continuam placeholder — Etapa 6.
 
 ## Lacunas conhecidas (não presumir que estão resolvidas)
 

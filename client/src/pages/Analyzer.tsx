@@ -23,16 +23,25 @@
  * shapes são idênticos, mas enums TS não são estruturalmente
  * compatíveis entre módulos diferentes.
  *
- * Etapa 5c (esta, 11/09/2026): coluna "Resultado da Análise" religada
- * -- `runFullAnalysis` (cálculo 100% local e determinístico, sem IA)
- * roda debounced sempre que processNumber/debtValue/dateOfFact/events
+ * Etapa 5c (11/09/2026): coluna "Resultado da Análise" religada --
+ * `runFullAnalysis` (cálculo 100% local e determinístico, sem IA) roda
+ * debounced sempre que processNumber/debtValue/dateOfFact/events
  * mudam, e os cards de Admissibilidade/Prescrição/Validação/BAP são
  * renderizados via `AnalysisResultCard` (novo -- ver o arquivo do
  * componente para o porquê). `BAPPanel`/`BAPChecklist` religados para
  * quando `data.bapData` vier preenchido por `analysis.extractFull`
  * (extração via Gemini) -- não verificável neste ambiente sem
  * `GEMINI_API_KEY`, só o cálculo local foi testado de ponta a ponta.
- * Geração da Minuta de Parecer via IA continua placeholder -- Etapa 5d.
+ *
+ * Etapa 5d (esta, 11/09/2026): botão "Gerar Minuta de Parecer" religado
+ * a `analysis.generateOpinion` via POST /api/generate-opinion (REST,
+ * mesmo motivo do `/api/classify-event` na Etapa 5b -- ver
+ * `server/routes/generateOpinion.ts`). Texto gerado exibido abaixo dos
+ * cards de resultado; preservado entre recálculos da análise
+ * determinística (mesmo padrão do app original: `aiParecer` não é
+ * apagado quando o usuário edita um campo depois de já ter gerado a
+ * minuta). Botões de exportação (DOCX/XLSX/PDF) continuam placeholder
+ * -- Etapa 6.
  */
 
 import { useEffect, useState } from 'react';
@@ -71,19 +80,59 @@ export function Analyzer() {
   const [classifyMessage, setClassifyMessage] = useState<string | null>(null);
   const [isClassifying, setIsClassifying] = useState(false);
   const [analysis, setAnalysis] = useState<FinalAnalysis | null>(null);
+  const [isGeneratingOpinion, setIsGeneratingOpinion] = useState(false);
+  const [opinionError, setOpinionError] = useState<string | null>(null);
 
   // Análise determinística local (sem IA) -- debounced, mesmo padrão do
-  // app original (`_legacy-siact/App.tsx`).
+  // app original (`_legacy-siact/App.tsx`). Preserva `aiParecer` já
+  // gerado entre recálculos, como o original fazia.
   useEffect(() => {
     const timer = setTimeout(() => {
       if (data.processNumber || (data.events && data.events.length > 0)) {
-        setAnalysis(runFullAnalysis(data as ProcessData));
+        setAnalysis((prev) => ({ ...runFullAnalysis(data as ProcessData), aiParecer: prev?.aiParecer }));
       } else {
         setAnalysis(null);
       }
     }, 500);
     return () => clearTimeout(timer);
   }, [data.processNumber, data.debtValue, data.dateOfFact, data.prescriptionStartDate, data.events]);
+
+  const handleGenerateOpinion = async () => {
+    if (!analysis) return;
+    setOpinionError(null);
+    setIsGeneratingOpinion(true);
+    try {
+      const response = await fetch('/api/generate-opinion', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          processData: {
+            processNumber: data.processNumber || '',
+            debtValue: data.debtValue || 0,
+            dateOfFact: data.dateOfFact || '',
+            events: data.events || [],
+            bapData: data.bapData,
+          },
+          analysis: {
+            admissibility: analysis.admissibility,
+            prescription: analysis.prescription,
+            bapEligibility: analysis.bapEligibility,
+            validation: analysis.validation,
+          },
+        }),
+      });
+      const result = await response.json();
+      if (!result.success) {
+        setOpinionError(result.error || 'Falha ao gerar a Minuta de Parecer.');
+        return;
+      }
+      setAnalysis((prev) => (prev ? { ...prev, aiParecer: result.aiParecer } : prev));
+    } catch (err) {
+      setOpinionError(err instanceof Error ? err.message : 'Erro ao gerar a Minuta de Parecer.');
+    } finally {
+      setIsGeneratingOpinion(false);
+    }
+  };
 
   const handleToggleBAPValidation = (id: string) => {
     if (!data.bapData) return;
@@ -522,8 +571,34 @@ export function Analyzer() {
                     </>
                   )}
 
-                  <div className="mt-6 pt-4 border-t border-gray-200 text-center text-xs text-gray-400">
-                    Minuta de Parecer via IA -- Etapa 5d.
+                  <div className="mt-6 pt-4 border-t border-gray-200">
+                    <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                      <Brain className="w-5 h-5 text-purple-600" /> Minuta de Parecer
+                    </h3>
+
+                    {opinionError && (
+                      <div className="flex items-start gap-2 text-red-700 text-sm mb-3 bg-red-50 border border-red-200 rounded p-3">
+                        <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                        <span>{opinionError}</span>
+                      </div>
+                    )}
+
+                    {!analysis.aiParecer ? (
+                      <Button
+                        onClick={handleGenerateOpinion}
+                        disabled={isGeneratingOpinion}
+                        className="w-full flex items-center justify-center gap-2"
+                      >
+                        {isGeneratingOpinion ? <Loader2 className="w-4 h-4 animate-spin" /> : <Brain className="w-4 h-4" />}
+                        {isGeneratingOpinion ? 'Gerando Minuta...' : 'Gerar Minuta de Parecer'}
+                      </Button>
+                    ) : (
+                      <div className="bg-gray-50 p-4 rounded text-sm text-gray-700 font-mono whitespace-pre-wrap break-words max-h-96 overflow-y-auto border border-gray-200">
+                        {analysis.aiParecer}
+                      </div>
+                    )}
+
+                    <p className="text-center text-xs text-gray-400 mt-3">Exportação (DOCX/XLSX/PDF) -- Etapa 6.</p>
                   </div>
                 </div>
               )}

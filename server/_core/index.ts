@@ -11,6 +11,7 @@ import analyzeRouter from "../routes/analyze";
 import analyzeBatchRouter from "../routes/analyzeBatch";
 import extractProcessRouter from "../routes/extractProcess";
 import classifyEventRouter from "../routes/classifyEvent";
+import generateOpinionRouter from "../routes/generateOpinion";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -46,6 +47,7 @@ async function startServer() {
   app.use("/api", analyzeBatchRouter);
   app.use("/api", extractProcessRouter);
   app.use("/api", classifyEventRouter);
+  app.use("/api", generateOpinionRouter);
   // tRPC API
   app.use(
     "/api/trpc",
