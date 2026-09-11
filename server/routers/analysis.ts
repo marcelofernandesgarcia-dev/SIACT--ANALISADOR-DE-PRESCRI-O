@@ -58,6 +58,19 @@ const ExtractFullInputSchema = z.object({
   text: z.string().min(50, 'Texto insuficiente para extração (mínimo 50 caracteres)'),
 });
 
+// Schema de entrada para classifyEvent (classificação de evento manual)
+const ClassifyEventInputSchema = z.object({
+  description: z.string().min(3, 'Descrição do evento é obrigatória'),
+});
+
+const CLASSIFIABLE_EVENT_TYPES = [
+  'INSTRUCAO_TECNICA',
+  'CITACAO',
+  'DECISAO_CONDENATORIA',
+  'MERO_EXPEDIENTE',
+  'OUTRO_MARCO',
+] as const;
+
 // Schema de entrada para generateOpinion (Minuta de Parecer) -- espelha
 // shared/analyzer-types.ts::ProcessData/FinalAnalysis, só os campos
 // realmente usados por maskProcessData()/generateLegalOpinion() em
@@ -320,6 +333,67 @@ async function extractFullProcessData(text: string): Promise<Record<string, unkn
 }
 
 /**
+ * Classifica a natureza de um evento descrito manualmente (usado por
+ * "2. Adicionar Evento Manual" no Analisador) -- sugere o EventType e se
+ * o marco é interruptivo da prescrição.
+ *
+ * Portado de client/src/_legacy-siact/services/geminiService.ts::
+ * analyzeEventNature (Etapa 4 do plano de restabelecimento do
+ * Analisador, 10/09/2026) -- o original chamava o Gemini direto do
+ * navegador, sem mascaramento; aqui a descrição passa por
+ * sanitizeText() antes de qualquer chamada, mesmo padrão do resto do
+ * router.
+ */
+async function classifyEventNature(
+  description: string
+): Promise<{ type: (typeof CLASSIFIABLE_EVENT_TYPES)[number]; justification: string } | null> {
+  if (!genAI) {
+    console.warn('GEMINI_API_KEY não configurada -- classificação de evento indisponível.');
+    return null;
+  }
+
+  try {
+    const model = genAI.getGenerativeModel({
+      model: 'gemini-2.0-flash',
+      systemInstruction: 'Classifique o evento jurídico descrito abaixo. Responda apenas JSON.',
+    });
+
+    const result = await model.generateContent({
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            {
+              text: `Classifique o seguinte evento de um processo de contas: "${description}".
+
+As categorias possíveis são:
+- INSTRUCAO_TECNICA (Pareceres, notas técnicas)
+- CITACAO (Notificação oficial do responsável)
+- DECISAO_CONDENATORIA (Acórdãos)
+- MERO_EXPEDIENTE (Despachos de encaminhamento, juntada de documentos sem análise)
+- OUTRO_MARCO (Outros atos inequívocos de apuração)
+
+Retorne JSON no formato: { "suggestedType": "CATEGORIA", "justification": "Breve motivo" }`,
+            },
+          ],
+        },
+      ],
+      generationConfig: { responseMimeType: 'application/json' },
+    });
+
+    const parsed = JSON.parse(result.response.text());
+    const suggestedType = CLASSIFIABLE_EVENT_TYPES.includes(parsed.suggestedType)
+      ? parsed.suggestedType
+      : 'OUTRO_MARCO';
+
+    return { type: suggestedType, justification: parsed.justification || '' };
+  } catch (error) {
+    console.error('Erro ao classificar evento (classifyEventNature):', error);
+    throw error;
+  }
+}
+
+/**
  * Analisa prescrição baseado em datas extraídas
  */
 function analyzePrescription(dates: any[]): any {
@@ -512,6 +586,40 @@ export const analysisRouter = router({
           aiParecer: aiParecer || null,
           maskedData,
           analysis,
+        };
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Erro desconhecido';
+        return {
+          success: false,
+          error: errorMessage,
+        };
+      }
+    }),
+
+  /**
+   * Classifica a natureza de um evento manual (sugere EventType +
+   * se é interruptivo) -- Etapa 4 do plano de restabelecimento do
+   * Analisador (10/09/2026).
+   */
+  classifyEvent: publicProcedure
+    .input(ClassifyEventInputSchema)
+    .mutation(async ({ input }) => {
+      try {
+        const maskedDescription = sanitizeText(input.description);
+        const result = await classifyEventNature(maskedDescription);
+
+        if (!result) {
+          return {
+            success: false,
+            error: 'GEMINI_API_KEY não configurada -- classificação indisponível.',
+          };
+        }
+
+        return {
+          success: true,
+          type: result.type,
+          isInterruptive: result.type !== 'MERO_EXPEDIENTE',
+          justification: result.justification,
         };
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : 'Erro desconhecido';

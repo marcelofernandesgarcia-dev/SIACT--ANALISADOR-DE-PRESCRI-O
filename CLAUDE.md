@@ -126,6 +126,18 @@ checkPrescription` (já correto) como referência.
   depois da correção. A geração de parecer via IA de verdade (não o
   fallback offline) ainda não foi verificada contra o Gemini real pelo
   mesmo motivo.
+- **`analysis.classifyEvent` (Etapa 4, 10/09/2026)**: nova procedure em
+  `server/routers/analysis.ts`, porta `analyzeEventNature` de
+  `_legacy-siact/services/geminiService.ts` — classifica a descrição de
+  um evento manual em `EventType` (INSTRUCAO_TECNICA, CITACAO,
+  DECISAO_CONDENATORIA, MERO_EXPEDIENTE ou OUTRO_MARCO) e se é
+  interruptivo (`isInterruptive = type !== 'MERO_EXPEDIENTE'`), usada
+  por "2. Adicionar Evento Manual". Diferente do original (chamava o
+  Gemini direto do navegador, sem mascaramento), a descrição passa por
+  `sanitizeText()` antes de qualquer chamada. Verificado via requisição
+  real (degradação graciosa sem `GEMINI_API_KEY` confirmada); a
+  classificação de verdade contra o Gemini real segue como a mesma
+  pendência das duas procedures anteriores.
 
 ## Lacunas conhecidas (não presumir que estão resolvidas)
 
