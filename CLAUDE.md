@@ -336,6 +336,23 @@ decisão mudou de verdade:
   atrás — ele só usava `localStorage`) nem mexo nisso agora — só
   documentar e seguir. Reabrir se algum dia a persistência de análises
   virar prioridade.
+- **`/dashboard` também barrado por autenticação indisponível neste
+  ambiente (achado em 11/09/2026, ao tentar testar o fluxo ponta a
+  ponta)**: `/dashboard` exige login (`useAuth().isAuthenticated`, com
+  `protectedProcedure` em todo o `dashboardRouter`). O botão "Fazer
+  Login" chama `getLoginUrl()` (`client/src/const.ts`), que checa
+  `VITE_OAUTH_PORTAL_URL`/`VITE_APP_ID` — nenhuma das duas está
+  configurada no `.env` deste ambiente de desenvolvimento, então a
+  função **nem tenta montar uma URL de OAuth**: retorna `'/'` e só loga
+  um aviso no console (`"[auth] ... login indisponível nesta
+  instância"`). Ou seja, o botão de login é um no-op aqui — não existe
+  provedor de autenticação configurado para testar contra. Combinado
+  com o achado acima (`createAnalysis` nunca persiste nada), isso
+  significa que o fluxo de `/dashboard` **não é testável ponta a ponta
+  neste ambiente por dois motivos independentes**: não dá pra
+  autenticar, e mesmo autenticado o dashboard ficaria vazio. Reabrir
+  se/quando `VITE_OAUTH_PORTAL_URL`/`VITE_APP_ID` forem configuradas
+  num ambiente com um provedor de OAuth real.
 - **`security-review`**: rodado pela primeira vez em 10/09/2026 — achou
   2 vulnerabilidades reais de mascaramento LGPD ausente (`chat.ts` e
   `gemini-service.ts`), corrigidas no mesmo dia. Não é uma execução
