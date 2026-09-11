@@ -10,6 +10,7 @@ import { serveStatic, setupVite } from "./vite";
 import analyzeRouter from "../routes/analyze";
 import analyzeBatchRouter from "../routes/analyzeBatch";
 import extractProcessRouter from "../routes/extractProcess";
+import classifyEventRouter from "../routes/classifyEvent";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -44,6 +45,7 @@ async function startServer() {
   app.use("/api", analyzeRouter);
   app.use("/api", analyzeBatchRouter);
   app.use("/api", extractProcessRouter);
+  app.use("/api", classifyEventRouter);
   // tRPC API
   app.use(
     "/api/trpc",

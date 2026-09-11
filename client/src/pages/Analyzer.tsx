@@ -7,17 +7,33 @@
  * Tempo" (centro) e "Resultado da Análise" (direita), em vez do
  * upload-e-mostra-resultado simples que existia antes.
  *
- * Etapa 5a (esta): estado unificado do processo + coluna "1. Dados do
+ * Etapa 5a: estado unificado do processo + coluna "1. Dados do
  * Processo" (formulário manual + upload de PDF religado a
- * analysis.extractFull via POST /api/extract-process). Linha do Tempo
- * e Resultado ainda são placeholders -- religados nas Etapas 5b/5c/5d.
+ * analysis.extractFull via POST /api/extract-process).
+ *
+ * Etapa 5b (esta, 11/09/2026): "2. Adicionar Evento Manual" (coluna
+ * esquerda, abaixo de "1.") religado a analysis.classifyEvent via
+ * POST /api/classify-event (REST, não trpc.analysis.classifyEvent
+ * direto -- ver `server/routes/classifyEvent.ts` para o motivo: todo o
+ * `analysisRouter` quebra a inferência de tipo do lado do cliente) e
+ * Timeline.tsx de verdade na coluna central, substituindo o
+ * placeholder. Tipos trocados de `@shared/analyzer-types` para
+ * `@/_legacy-siact/types` nesta página -- mesmo módulo de tipos que
+ * Timeline.tsx e `@/skills/analisadorPrescricao` (canônico, Etapa 5c)
+ * já usam; shapes são idênticos, mas enums TS não são estruturalmente
+ * compatíveis entre módulos diferentes. Resultado da Análise ainda é
+ * placeholder -- religado nas Etapas 5c/5d.
  */
 
 import { useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { AlertCircle, FileUp, Loader2, CheckCircle2, Clock } from 'lucide-react';
-import type { ProcessData } from '@shared/analyzer-types';
+import { AlertCircle, FileUp, Loader2, CheckCircle2, Clock, Plus, Brain } from 'lucide-react';
+import { nanoid } from 'nanoid';
+import { EventType, type ProcessData, type ProcessEvent } from '@/_legacy-siact/types';
+import { EVENT_LABELS } from '@/_legacy-siact/constants';
+import { sortEventsChronologically } from '@/skills/analisadorPrescricao';
+import Timeline from '@/components/Timeline';
 
 const INITIAL_DATA: Partial<ProcessData> = {
   processNumber: '',
@@ -27,10 +43,78 @@ const INITIAL_DATA: Partial<ProcessData> = {
   events: [],
 };
 
+const INITIAL_NEW_EVENT: Partial<ProcessEvent> = {
+  date: '',
+  type: EventType.OUTRO_MARCO,
+  description: '',
+  isInterruptive: true,
+};
+
 export function Analyzer() {
   const [data, setData] = useState<Partial<ProcessData>>(INITIAL_DATA);
   const [isExtracting, setIsExtracting] = useState(false);
   const [extractError, setExtractError] = useState<string | null>(null);
+  const [newEvent, setNewEvent] = useState<Partial<ProcessEvent>>(INITIAL_NEW_EVENT);
+  const [classifyMessage, setClassifyMessage] = useState<string | null>(null);
+  const [isClassifying, setIsClassifying] = useState(false);
+
+  const handleClassifyEvent = async () => {
+    if (!newEvent.description) {
+      setClassifyMessage('Digite a descrição do evento antes de classificar.');
+      return;
+    }
+    setClassifyMessage(null);
+    setIsClassifying(true);
+    try {
+      const response = await fetch('/api/classify-event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ description: newEvent.description }),
+      });
+      const result = await response.json();
+      if (!result.success) {
+        setClassifyMessage(result.error || 'Falha na classificação do evento.');
+        return;
+      }
+      const suggestedType = (result.type as EventType) || EventType.OUTRO_MARCO;
+      setNewEvent((prev) => ({
+        ...prev,
+        type: suggestedType,
+        isInterruptive: result.isInterruptive,
+      }));
+      setClassifyMessage(
+        `Sugestão IA: ${EVENT_LABELS[suggestedType] || suggestedType}${result.justification ? ` — ${result.justification}` : ''}`
+      );
+    } catch (err) {
+      setClassifyMessage(err instanceof Error ? err.message : 'Erro ao classificar evento.');
+    } finally {
+      setIsClassifying(false);
+    }
+  };
+
+  const handleAddEvent = () => {
+    if (!newEvent.date || !newEvent.description) {
+      setClassifyMessage('Preencha ao menos a data e a descrição do evento.');
+      return;
+    }
+    const event: ProcessEvent = {
+      id: nanoid(),
+      date: newEvent.date,
+      type: newEvent.type || EventType.OUTRO_MARCO,
+      description: newEvent.description,
+      isInterruptive: newEvent.isInterruptive ?? true,
+      location: newEvent.location,
+      seiNumber: newEvent.seiNumber,
+      pageNumber: newEvent.pageNumber,
+      processNumber: data.processNumber,
+    };
+    setData((prev) => ({
+      ...prev,
+      events: sortEventsChronologically([...(prev.events || []), event]),
+    }));
+    setNewEvent(INITIAL_NEW_EVENT);
+    setClassifyMessage(null);
+  };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -217,23 +301,137 @@ export function Analyzer() {
                 </div>
               </div>
             </Card>
+
+            {/* 2. Adicionar Evento Manual -- religado nesta etapa (5b) a analysis.classifyEvent */}
+            <Card className="p-6">
+              <h2 className="text-lg font-semibold text-gray-900 border-b pb-2 mb-4">2. Adicionar Evento Manual</h2>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-600 mb-1">Data do Evento</label>
+                  <input
+                    type="date"
+                    className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 outline-none transition"
+                    value={newEvent.date || ''}
+                    onChange={(e) => setNewEvent({ ...newEvent, date: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-600 mb-1">Descrição</label>
+                  <textarea
+                    className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 outline-none transition text-sm"
+                    rows={3}
+                    placeholder="Ex: Nota Técnica nº 45/2024 analisando as contas..."
+                    value={newEvent.description || ''}
+                    onChange={(e) => setNewEvent({ ...newEvent, description: e.target.value })}
+                  />
+                </div>
+
+                <Button
+                  variant="outline"
+                  disabled={isClassifying}
+                  onClick={handleClassifyEvent}
+                  className="w-full flex items-center justify-center gap-2"
+                >
+                  {isClassifying ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Brain className="w-4 h-4" />
+                  )}
+                  {isClassifying ? 'Classificando...' : 'Classificar com IA'}
+                </Button>
+
+                {classifyMessage && (
+                  <p className="text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded p-2">
+                    {classifyMessage}
+                  </p>
+                )}
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-600 mb-1">Doc. SEI</label>
+                    <input
+                      type="text"
+                      className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 outline-none transition text-sm"
+                      placeholder="Ex: 1234567"
+                      value={newEvent.seiNumber || ''}
+                      onChange={(e) => setNewEvent({ ...newEvent, seiNumber: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-600 mb-1">Página (Fólio)</label>
+                    <input
+                      type="number"
+                      className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 outline-none transition text-sm"
+                      placeholder="Ex: 45"
+                      value={newEvent.pageNumber ?? ''}
+                      onChange={(e) =>
+                        setNewEvent({ ...newEvent, pageNumber: parseInt(e.target.value, 10) || undefined })
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-600 mb-1">Tipo de Evento</label>
+                  <select
+                    className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 outline-none transition text-sm bg-white"
+                    value={newEvent.type || EventType.OUTRO_MARCO}
+                    onChange={(e) => setNewEvent({ ...newEvent, type: e.target.value as EventType })}
+                  >
+                    {Object.entries(EVENT_LABELS).map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="isInterruptive"
+                    checked={newEvent.isInterruptive ?? true}
+                    onChange={(e) => setNewEvent({ ...newEvent, isInterruptive: e.target.checked })}
+                    className="w-4 h-4 text-blue-600 rounded focus:ring-blue-500"
+                  />
+                  <label htmlFor="isInterruptive" className="text-sm text-gray-700">
+                    Marco Interruptivo?
+                  </label>
+                </div>
+
+                <Button onClick={handleAddEvent} className="w-full flex items-center justify-center gap-2">
+                  <Plus className="w-4 h-4" /> Adicionar à Linha do Tempo
+                </Button>
+              </div>
+            </Card>
           </div>
 
-          {/* Coluna Central: Linha do Tempo (~25%) -- religada na Etapa 5b */}
+          {/* Coluna Central: Linha do Tempo (~25%) -- religada nesta etapa (5b) */}
           <div className="lg:col-span-3">
             <Card className="p-6 min-h-[420px]">
-              <h2 className="text-lg font-semibold text-gray-900 border-b pb-2 mb-4">Linha do Tempo</h2>
-              <div className="flex flex-col items-center justify-center h-72 text-gray-400 text-center px-2">
-                <Clock className="w-10 h-10 text-blue-500 opacity-40 mb-3" />
-                <p className="text-sm font-medium text-gray-500 mb-1">
-                  {data.events && data.events.length > 0
-                    ? `${data.events.length} evento(s) extraído(s)`
-                    : 'Nenhum dado carregado'}
-                </p>
-                <p className="text-xs text-gray-400">
-                  "2. Adicionar Evento Manual" e a visualização da linha do tempo entram na próxima etapa.
-                </p>
+              <div className="flex justify-between items-center border-b pb-2 mb-4">
+                <h2 className="text-lg font-semibold text-gray-900">Linha do Tempo</h2>
+                <span className="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded flex-shrink-0">
+                  {data.events?.length || 0} evento(s)
+                </span>
               </div>
+              {data.dateOfFact || (data.events && data.events.length > 0) ? (
+                <Timeline
+                  events={data.events || []}
+                  factDate={data.dateOfFact || data.events?.[0]?.date || ''}
+                  prescriptionStartDate={data.prescriptionStartDate}
+                  processNumber={data.processNumber}
+                  onCopyRef={(ref) => setClassifyMessage(`Referência copiada: ${ref}`)}
+                />
+              ) : (
+                <div className="flex flex-col items-center justify-center h-72 text-gray-400 text-center px-2">
+                  <Clock className="w-10 h-10 text-blue-500 opacity-40 mb-3" />
+                  <p className="text-sm font-medium text-gray-500 mb-1">Nenhum dado carregado</p>
+                  <p className="text-xs text-gray-400">
+                    Defina a data do fato gerador ou adicione um evento manual para iniciar a linha do tempo.
+                  </p>
+                </div>
+              )}
             </Card>
           </div>
 

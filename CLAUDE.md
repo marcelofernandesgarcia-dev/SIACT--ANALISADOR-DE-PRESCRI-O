@@ -156,6 +156,27 @@ checkPrescription` (já correto) como referência.
   religados). "2. Adicionar Evento Manual", a Linha do Tempo de verdade
   e o "Resultado da Análise" de verdade são placeholders — Etapas
   5b/5c/5d.
+- **Etapa 5b (11/09/2026)**: "2. Adicionar Evento Manual" (coluna
+  esquerda, abaixo de "1.") e `Timeline.tsx` de verdade na coluna
+  central, substituindo os dois placeholders. Tipos de `Analyzer.tsx`
+  trocados de `@shared/analyzer-types` para `@/_legacy-siact/types` —
+  mesmo módulo que `Timeline.tsx` e `@/skills/analisadorPrescricao`
+  (canônico) já usavam; shapes idênticos, mas enums TS não são
+  estruturalmente compatíveis entre módulos diferentes, então unificar
+  evitava um cast em toda leitura/escrita de evento. **Achado real
+  nesta etapa**: `trpc.analysis.*` inteiro (não só `classifyEvent`)
+  quebra a inferência de tipo do lado do cliente via
+  `createTRPCReact<AppRouter>()` — toda propriedade resolve pro
+  fallback genérico `DecorateRouterRecord<...>` sem achar nada, mesmo
+  com o tipo do `AppRouter` do servidor íntegro (`trpc.dashboard.*`
+  funciona normalmente). Nunca tinha aparecido porque nenhum componente
+  cliente chamava `trpc.analysis.*` antes desta etapa. Contornado com
+  `POST /api/classify-event` (`server/routes/classifyEvent.ts`, mesmo
+  padrão REST+caller de `/api/extract-process`) em vez de investigar a
+  causa raiz no tRPC — **mesmo problema vai aparecer em
+  `analysis.generateOpinion` na Etapa 5d**, resolver do mesmo jeito
+  (REST) até alguém ter tempo de isolar a causa raiz (suspeita: a
+  complexidade/tamanho do `analysisRouter` de 707 linhas).
 
 ## Lacunas conhecidas (não presumir que estão resolvidas)
 
