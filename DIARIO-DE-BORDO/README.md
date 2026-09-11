@@ -165,3 +165,4 @@ da unificação.
 | [2026-09-07-001](2026-09-07-001-claude-md-diario-de-bordo-e-skills-de-governanca.md) | 2026-09-07 | CLAUDE.md, Diário de Bordo (com backfill) e Skills de governança (tcu-bap-landing) | documentação |
 | [2026-09-10-001](2026-09-10-001-unificacao-de-siact-e-tcu-bap-landing-num-so-repositorio.md) | 2026-09-10 | Unificação de SIACT--ANALISADOR-DE-PRESCRI-O e tcu-bap-landing num só repositório | marco |
 | [2026-09-11-001](2026-09-11-001-etapa-5b-adicionar-evento-manual-e-timeline-religados.md) | 2026-09-11 | Etapa 5b: "Adicionar Evento Manual" e Timeline religados no Analisador (achado: trpc.analysis.* quebra no cliente) | codificação |
+| [2026-09-11-002](2026-09-11-002-etapa-5c-resultado-da-analise-religado.md) | 2026-09-11 | Etapa 5c: "Resultado da Análise" religado no Analisador (achado: AnalysisResultCard nunca existiu no repo) | codificação |

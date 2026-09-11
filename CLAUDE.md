@@ -177,6 +177,23 @@ checkPrescription` (já correto) como referência.
   `analysis.generateOpinion` na Etapa 5d**, resolver do mesmo jeito
   (REST) até alguém ter tempo de isolar a causa raiz (suspeita: a
   complexidade/tamanho do `analysisRouter` de 707 linhas).
+- **Etapa 5c (11/09/2026)**: coluna "Resultado da Análise" religada —
+  `runFullAnalysis` (`@/skills/analisadorPrescricao`, cálculo 100%
+  local/determinístico, sem IA) roda debounced sempre que
+  processNumber/debtValue/dateOfFact/prescriptionStartDate/events
+  mudam. Cards de Admissibilidade/Prescrição/Análise e Validação/BAP
+  renderizados via `client/src/components/AnalysisResultCard.tsx`
+  (**novo, não migrado** — `_legacy-siact/App.tsx` importa um
+  componente de mesmo nome que nunca existiu neste repositório em
+  nenhum commit original, provavelmente um arquivo perdido do app
+  antes da unificação; recriado do zero com os primitivos visuais já
+  usados em `Analyzer.tsx`, não o CSS customizado do legado).
+  `BAPPanel`/`BAPChecklist` religados para quando `data.bapData` vier
+  preenchido por `analysis.extractFull` — **não verificável neste
+  ambiente sem `GEMINI_API_KEY`**, só o cálculo determinístico local
+  foi testado de ponta a ponta (desktop + mobile, preenchendo
+  Número do Processo/Valor/Data manualmente, sem depender de IA).
+  Botão "Gerar Minuta de Parecer" continua placeholder — Etapa 5d.
 
 ## Lacunas conhecidas (não presumir que estão resolvidas)
 
