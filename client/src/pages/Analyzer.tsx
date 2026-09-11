@@ -1,36 +1,71 @@
 /**
  * SIACT Analisador de Prescrição - Página Principal
+ *
+ * Reconstruído em 10/09/2026 (Etapa 5 do plano de restabelecimento do
+ * Analisador conforme vídeo de referência) no layout de 3 colunas
+ * demonstrado no vídeo -- "1. Dados do Processo" (esquerda), "Linha do
+ * Tempo" (centro) e "Resultado da Análise" (direita), em vez do
+ * upload-e-mostra-resultado simples que existia antes.
+ *
+ * Etapa 5a (esta): estado unificado do processo + coluna "1. Dados do
+ * Processo" (formulário manual + upload de PDF religado a
+ * analysis.extractFull via POST /api/extract-process). Linha do Tempo
+ * e Resultado ainda são placeholders -- religados nas Etapas 5b/5c/5d.
  */
 
 import { useState } from 'react';
-import { AnalysisUploader } from '@/components/AnalysisUploader';
-import { AnalysisResults } from '@/components/AnalysisResults';
-import { AnalysisConclusions } from '@/components/AnalysisConclusions';
 import { Card } from '@/components/ui/card';
-import { AlertCircle } from 'lucide-react';
-import { mapBackendAnalysisToFrontend } from '@/lib/analysisMapper';
-import { extractConclusions } from '@/lib/conclusionExtractor';
+import { Button } from '@/components/ui/button';
+import { AlertCircle, FileUp, Loader2, CheckCircle2, Clock } from 'lucide-react';
+import type { ProcessData } from '@shared/analyzer-types';
+
+const INITIAL_DATA: Partial<ProcessData> = {
+  processNumber: '',
+  debtValue: 0,
+  dateOfFact: '',
+  prescriptionStartDate: '',
+  events: [],
+};
 
 export function Analyzer() {
-  const [analysisResult, setAnalysisResult] = useState<any>(null);
-  const [conclusions, setConclusions] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [data, setData] = useState<Partial<ProcessData>>(INITIAL_DATA);
+  const [isExtracting, setIsExtracting] = useState(false);
+  const [extractError, setExtractError] = useState<string | null>(null);
 
-  const handleAnalysisComplete = (result: any) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsExtracting(true);
+    setExtractError(null);
+
     try {
-      const mappedResult = mapBackendAnalysisToFrontend(result);
-      setAnalysisResult(mappedResult);
+      const formData = new FormData();
+      formData.append('file', file);
 
-      // Extrair conclusões da análise
-      try {
-        const extractedConclusions = extractConclusions(result);
-        setConclusions(extractedConclusions);
-      } catch (error) {
-        console.error('Erro ao extrair conclusões:', error);
+      const response = await fetch('/api/extract-process', {
+        method: 'POST',
+        body: formData,
+      });
+
+      const result = await response.json();
+
+      if (!result.success) {
+        throw new Error(result.error || 'Falha ao extrair dados do processo');
       }
-    } catch (error) {
-      console.error('Erro ao mapear análise:', error);
-      setAnalysisResult(result);
+
+      setData((prev) => ({
+        ...prev,
+        ...result,
+        // Eventos extraídos se somam aos já adicionados manualmente,
+        // não substituem -- religado de verdade na Etapa 5b.
+        events: [...(prev.events || []), ...(result.events || [])],
+      }));
+    } catch (err) {
+      setExtractError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsExtracting(false);
+      if (e.target) e.target.value = '';
     }
   };
 
@@ -50,150 +85,168 @@ export function Analyzer() {
 
       {/* Main Content */}
       <div className="container mx-auto px-4 py-12">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Left Column - Upload */}
-          <div className="lg:col-span-2">
-            <AnalysisUploader onAnalysisComplete={handleAnalysisComplete} />
-
-            {/* Instruções */}
-            <Card className="mt-8 p-6 bg-blue-50 border-blue-200">
-              <h3 className="text-lg font-semibold text-gray-900 mb-4">
-                📖 Como Usar
-              </h3>
-              <ol className="space-y-3 text-sm text-gray-700">
-                <li className="flex space-x-3">
-                  <span className="font-bold text-blue-600">1.</span>
-                  <span>Selecione um documento (PDF, DOCX, TXT ou HTML) contendo informações do processo</span>
-                </li>
-                <li className="flex space-x-3">
-                  <span className="font-bold text-blue-600">2.</span>
-                  <span>Clique em "Analisar Documento" para processar</span>
-                </li>
-                <li className="flex space-x-3">
-                  <span className="font-bold text-blue-600">3.</span>
-                  <span>Revise os resultados da análise determinística</span>
-                </li>
-                <li className="flex space-x-3">
-                  <span className="font-bold text-blue-600">4.</span>
-                  <span>Valide o parecer de IA com conferência humana</span>
-                </li>
-                <li className="flex space-x-3">
-                  <span className="font-bold text-blue-600">5.</span>
-                  <span>Tome decisão administrativa baseada na análise</span>
-                </li>
-              </ol>
-            </Card>
-
-            {/* Informações Esperadas */}
-            <Card className="mt-8 p-6 bg-amber-50 border-amber-200">
-              <h3 className="text-lg font-semibold text-gray-900 mb-4">
-                📋 Informações Esperadas no Documento
-              </h3>
-              <div className="space-y-3 text-sm text-gray-700">
-                <div>
-                  <p className="font-semibold text-amber-900">Dados Obrigatórios:</p>
-                  <ul className="list-disc list-inside ml-2 mt-1 space-y-1">
-                    <li>Número do processo / e-TCE</li>
-                    <li>Data do fato gerador</li>
-                    <li>Valor do débito</li>
-                    <li>Marcos processuais (eventos interruptivos)</li>
-                  </ul>
-                </div>
-                <div>
-                  <p className="font-semibold text-amber-900">Dados Opcionais:</p>
-                  <ul className="list-disc list-inside ml-2 mt-1 space-y-1">
-                    <li>Certificação CGU</li>
-                    <li>Histórico de solução consensual</li>
-                    <li>Campos BAP preenchidos</li>
-                  </ul>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Coluna Esquerda: Dados do Processo (~35%) */}
+          <div className="lg:col-span-4 space-y-6">
+            <Card className="p-6">
+              <div className="flex justify-between items-center border-b pb-2 mb-4 gap-2">
+                <h2 className="text-lg font-semibold text-gray-900">1. Dados do Processo</h2>
+                <div className="relative flex-shrink-0">
+                  <input
+                    type="file"
+                    accept=".pdf,.docx,.doc,.txt,.html"
+                    onChange={handleFileUpload}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                    disabled={isExtracting}
+                  />
+                  <Button disabled={isExtracting} size="sm" className="flex items-center gap-2">
+                    {isExtracting ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <FileUp className="w-4 h-4" />
+                    )}
+                    {isExtracting ? 'Extraindo...' : 'Extrair de PDF'}
+                  </Button>
                 </div>
               </div>
-            </Card>
-          </div>
 
-          {/* Right Column - Sidebar */}
-          <div className="space-y-6">
-            {/* Status Card */}
-            <Card className="p-6 bg-gradient-to-br from-blue-50 to-indigo-50 border-blue-200">
-              <h3 className="text-lg font-semibold text-gray-900 mb-4">
-                ℹ️ Sobre o Analisador
-              </h3>
-              <div className="space-y-3 text-sm text-gray-700">
-                <p>
-                  <strong>Status:</strong> <span className="text-amber-600 font-semibold">Em desenvolvimento</span>
-                </p>
-                <p>
-                  <strong>IA utilizada:</strong> Google Gemini (extração de campos estruturados)
-                </p>
-                <p>
-                  <strong>Dados:</strong> Texto mascarado (CPF/CNPJ/email/telefone) antes de ser enviado à IA -- não é
-                  correto afirmar que nada é compartilhado com serviço externo
-                </p>
-              </div>
-            </Card>
+              {extractError && (
+                <div className="flex items-start gap-2 text-red-700 text-sm mb-4 bg-red-50 border border-red-200 rounded p-3">
+                  <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                  <span>{extractError}</span>
+                </div>
+              )}
 
-            {/* Conformidade Card */}
-            <Card className="p-6 bg-green-50 border-green-200">
-              <h3 className="text-lg font-semibold text-gray-900 mb-4">
-                ✅ Conformidade
-              </h3>
-              <ul className="space-y-2 text-sm text-gray-700">
-                <li className="flex items-start space-x-2">
-                  <span className="text-green-600 font-bold">✓</span>
-                  <span>IN TCU nº 98/2024</span>
-                </li>
-                <li className="flex items-start space-x-2">
-                  <span className="text-green-600 font-bold">✓</span>
-                  <span>Lei 9.873/1999</span>
-                </li>
-                <li className="flex items-start space-x-2">
-                  <span className="text-green-600 font-bold">✓</span>
-                  <span>Resolução TCU 344/2022</span>
-                </li>
-                <li className="flex items-start space-x-2">
-                  <span className="text-green-600 font-bold">✓</span>
-                  <span>Portaria TCU 121/2025</span>
-                </li>
-                <li className="flex items-start space-x-2">
-                  <span className="text-green-600 font-bold">✓</span>
-                  <span>LGPD - Proteção de Dados</span>
-                </li>
-              </ul>
-            </Card>
+              {data.processPhase && (
+                <div
+                  className={`mb-6 p-4 rounded-lg border-2 ${
+                    data.isAnalysable ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'
+                  }`}
+                >
+                  <h3 className="text-base font-bold text-gray-900 mb-2 flex items-center gap-2">
+                    {data.isAnalysable ? (
+                      <CheckCircle2 className="w-5 h-5 text-green-600" />
+                    ) : (
+                      <AlertCircle className="w-5 h-5 text-red-600" />
+                    )}
+                    Status Processual
+                  </h3>
+                  <div className="text-sm text-gray-700 space-y-2">
+                    <p>
+                      <strong>Fase:</strong> {data.processPhase}
+                    </p>
+                    {data.prescriptionStartPremise && (
+                      <div className="bg-blue-50 p-3 rounded border border-blue-200">
+                        <p className="font-semibold text-blue-900">Marco Inicial da Prescrição:</p>
+                        <p className="italic text-gray-800">"{data.prescriptionStartPremise}"</p>
+                      </div>
+                    )}
+                    <p>
+                      <strong>Situação:</strong> {data.isTCE ? 'TCE Já Instaurada' : 'Fase Pré-TCE'}
+                    </p>
+                    {data.isTCE && (
+                      <div className="pl-3 border-l-2 border-blue-200 text-xs space-y-1">
+                        <p>Nº e-TCE: <span className="font-medium text-gray-900">{data.eTceNumber || 'Não localizado'}</span></p>
+                        <p>Página: <span className="font-medium text-gray-900">{data.pageNumber || 'Não localizada'}</span></p>
+                      </div>
+                    )}
+                    {!data.isAnalysable && (
+                      <p className="text-red-700 font-semibold">
+                        Atenção: documentos parecem inaptos para análise completa.
+                      </p>
+                    )}
+                    {data.humanSuggestions && data.humanSuggestions.length > 0 && (
+                      <div className="pt-2 border-t border-gray-200">
+                        <p className="font-semibold text-amber-700 flex items-center gap-1">
+                          <AlertCircle className="w-3.5 h-3.5" /> Sugestões para Conferência:
+                        </p>
+                        <ul className="list-disc list-inside text-xs text-amber-800 mt-1 space-y-1">
+                          {data.humanSuggestions.map((s, i) => (
+                            <li key={i}>{s}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
-            {/* Aviso Importante */}
-            <Card className="p-6 bg-red-50 border-red-200">
-              <div className="flex space-x-3">
-                <AlertCircle className="h-6 w-6 text-red-600 flex-shrink-0 mt-1" />
+              <div className="space-y-4">
                 <div>
-                  <h4 className="font-semibold text-red-900 mb-2">
-                    ⚠️ Aviso Importante
-                  </h4>
-                  <p className="text-sm text-red-800">
-                    Este é um prototipo de desenvolvimento. 
-                    Resultados requerem validação e conferência humana antes de qualquer decisão administrativa.
-                    A responsabilidade final é do órgão setorial.
+                  <label className="block text-sm font-medium text-gray-600 mb-1">Número do Processo</label>
+                  <input
+                    type="text"
+                    className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 outline-none transition"
+                    placeholder="Ex: 000.123/2023-0"
+                    value={data.processNumber || ''}
+                    onChange={(e) => setData({ ...data, processNumber: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-600 mb-1">Valor Atualizado (R$)</label>
+                  <input
+                    type="number"
+                    className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 outline-none transition"
+                    placeholder="0,00"
+                    value={data.debtValue || ''}
+                    onChange={(e) => setData({ ...data, debtValue: parseFloat(e.target.value) || 0 })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-600 mb-1">Data do Fato Gerador</label>
+                  <input
+                    type="date"
+                    className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 outline-none transition"
+                    value={data.dateOfFact || ''}
+                    onChange={(e) => setData({ ...data, dateOfFact: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-blue-700 mb-1">
+                    Data Início Prescrição (Marco Inicial)
+                  </label>
+                  <input
+                    type="date"
+                    className="w-full p-2 border border-blue-200 rounded bg-blue-50 focus:ring-2 focus:ring-blue-500 outline-none transition"
+                    value={data.prescriptionStartDate || ''}
+                    onChange={(e) => setData({ ...data, prescriptionStartDate: e.target.value })}
+                  />
+                  <p className="text-[11px] text-gray-500 mt-1 italic">
+                    Se vazio, o sistema usará a data do fato gerador.
                   </p>
                 </div>
               </div>
             </Card>
           </div>
-        </div>
 
-        {/* Results Section */}
-        {analysisResult && (
-          <div className="mt-12 space-y-8">
-            <AnalysisResults analysis={analysisResult} loading={isLoading} />
-            
-            {/* Conclusions Section */}
-            {conclusions && (
-              <div>
-                <h2 className="text-2xl font-bold text-gray-900 mb-6">📄 Parecer Técnico</h2>
-                <AnalysisConclusions data={conclusions} />
+          {/* Coluna Central: Linha do Tempo (~25%) -- religada na Etapa 5b */}
+          <div className="lg:col-span-3">
+            <Card className="p-6 min-h-[420px]">
+              <h2 className="text-lg font-semibold text-gray-900 border-b pb-2 mb-4">Linha do Tempo</h2>
+              <div className="flex flex-col items-center justify-center h-72 text-gray-400 text-center px-2">
+                <Clock className="w-10 h-10 text-blue-500 opacity-40 mb-3" />
+                <p className="text-sm font-medium text-gray-500 mb-1">
+                  {data.events && data.events.length > 0
+                    ? `${data.events.length} evento(s) extraído(s)`
+                    : 'Nenhum dado carregado'}
+                </p>
+                <p className="text-xs text-gray-400">
+                  "2. Adicionar Evento Manual" e a visualização da linha do tempo entram na próxima etapa.
+                </p>
               </div>
-            )}
+            </Card>
           </div>
-        )}
+
+          {/* Coluna Direita: Resultado da Análise (~40%) -- religada nas Etapas 5c/5d */}
+          <div className="lg:col-span-5">
+            <Card className="p-6 min-h-[420px]">
+              <h2 className="text-lg font-semibold text-gray-900 border-b pb-2 mb-4">Resultado da Análise</h2>
+              <div className="text-center py-10 text-gray-500 text-sm">
+                Preencha os dados para visualizar a análise.
+              </div>
+            </Card>
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -138,6 +138,24 @@ checkPrescription` (já correto) como referência.
   real (degradação graciosa sem `GEMINI_API_KEY` confirmada); a
   classificação de verdade contra o Gemini real segue como a mesma
   pendência das duas procedures anteriores.
+- **`client/src/pages/Analyzer.tsx` reconstruído (Etapa 5a, 10/09/2026)**:
+  layout de 3 colunas do vídeo ("1. Dados do Processo" | "Linha do Tempo"
+  | "Resultado da Análise"), substituindo o fluxo simples de
+  upload-e-mostra-resultado. Nova rota `POST /api/extract-process`
+  (`server/routes/extractProcess.ts`, mesmo padrão de `/api/analyze` e
+  `/api/analyze-batch`) liga o botão "Extrair de PDF" a
+  `analysis.extractFull`. Verificado de ponta a ponta via upload
+  simulado (arquivo real + evento `change` real no input, não mock) —
+  confirmado que o erro de `GEMINI_API_KEY` ausente chega corretamente
+  até a tela. Mobile conferido, sem overflow real. **Componentes que
+  ficaram órfãos por esta mudança** (não deletados, só não usados mais
+  em `Analyzer.tsx`): `AnalysisUploader.tsx`, `AnalysisResults.tsx`,
+  `AnalysisConclusions.tsx`, `analysisMapper.ts`,
+  `conclusionExtractor.ts` — mesma decisão já tomada antes nesta
+  reconciliação (Timeline/BAPPanel/etc. promovidos mas órfãos até serem
+  religados). "2. Adicionar Evento Manual", a Linha do Tempo de verdade
+  e o "Resultado da Análise" de verdade são placeholders — Etapas
+  5b/5c/5d.
 
 ## Lacunas conhecidas (não presumir que estão resolvidas)
 

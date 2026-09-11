@@ -9,6 +9,7 @@ import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import analyzeRouter from "../routes/analyze";
 import analyzeBatchRouter from "../routes/analyzeBatch";
+import extractProcessRouter from "../routes/extractProcess";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -42,6 +43,7 @@ async function startServer() {
   // Análise de documentos
   app.use("/api", analyzeRouter);
   app.use("/api", analyzeBatchRouter);
+  app.use("/api", extractProcessRouter);
   // tRPC API
   app.use(
     "/api/trpc",
