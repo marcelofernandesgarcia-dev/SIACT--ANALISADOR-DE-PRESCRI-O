@@ -336,23 +336,56 @@ decisão mudou de verdade:
   atrás — ele só usava `localStorage`) nem mexo nisso agora — só
   documentar e seguir. Reabrir se algum dia a persistência de análises
   virar prioridade.
-- **`/dashboard` também barrado por autenticação indisponível neste
-  ambiente (achado em 11/09/2026, ao tentar testar o fluxo ponta a
-  ponta)**: `/dashboard` exige login (`useAuth().isAuthenticated`, com
-  `protectedProcedure` em todo o `dashboardRouter`). O botão "Fazer
-  Login" chama `getLoginUrl()` (`client/src/const.ts`), que checa
-  `VITE_OAUTH_PORTAL_URL`/`VITE_APP_ID` — nenhuma das duas está
-  configurada no `.env` deste ambiente de desenvolvimento, então a
-  função **nem tenta montar uma URL de OAuth**: retorna `'/'` e só loga
-  um aviso no console (`"[auth] ... login indisponível nesta
-  instância"`). Ou seja, o botão de login é um no-op aqui — não existe
-  provedor de autenticação configurado para testar contra. Combinado
-  com o achado acima (`createAnalysis` nunca persiste nada), isso
-  significa que o fluxo de `/dashboard` **não é testável ponta a ponta
-  neste ambiente por dois motivos independentes**: não dá pra
-  autenticar, e mesmo autenticado o dashboard ficaria vazio. Reabrir
-  se/quando `VITE_OAUTH_PORTAL_URL`/`VITE_APP_ID` forem configuradas
-  num ambiente com um provedor de OAuth real.
+- **`/dashboard` barrado por autenticação indisponível — RESOLVIDO em
+  12/09/2026 (achado original de 11/09/2026)**: `/dashboard` exige
+  login (`protectedProcedure` em todo o `dashboardRouter`), e o botão
+  "Fazer Login" dependia do OAuth da **plataforma Manus**
+  (`server/_core/sdk.ts`, `webdev.v1.WebDevAuthPublicService`) — a
+  mesma infraestrutura já confirmada abandonada em outros pontos deste
+  projeto (proxy Forge morto, link "Portal BAP" morto). O usuário não
+  tinha credenciais de um app registrado na Manus, e a função
+  `getLoginUrl()` nem tentava montar URL nenhuma sem
+  `VITE_OAUTH_PORTAL_URL`/`VITE_APP_ID` configuradas — login era um
+  no-op. **Decisão do usuário: trocar o provedor por login local
+  (e-mail + senha)**, em vez de tentar reativar a dependência da Manus.
+  - `drizzle/schema.ts::users` ganhou `passwordHash` (nullable, hash
+    `crypto.scryptSync` salt+hash em `server/_core/password.ts`, sem
+    dependência nova) e índice único em `email` (chave de login;
+    `openId` continua sendo a chave interna da sessão, agora gerado
+    via `nanoid()` no registro em vez de vir do callback OAuth).
+  - Novas mutations `auth.register`/`auth.login`
+    (`server/routers.ts`) — mensagem de erro genérica em qualquer
+    falha de login, nunca revela se o e-mail existe. Reaproveitam o
+    mecanismo de cookie/sessão já existente
+    (`sdk.signSession`/`createSessionToken`, JWT via `jose`), que
+    nunca foi específico da Manus — só a etapa de obter o `openId` (via
+    `code`→`token`→`userInfo` da Manus) foi trocada por credencial
+    local verificada direto no banco.
+  - `sdk.ts::authenticateRequest` simplificado: removido o fallback
+    "sincronizar do OAuth" quando usuário não está no banco (fazia
+    sentido pra Manus, não faz sentido pra login local, onde o usuário
+    já existe desde o registro) — `getUserInfoWithJwt` fica órfão,
+    mesmo tratamento que `server/_core/llm.ts`.
+  - Nova página `client/src/pages/Login.tsx` (rota `/login`,
+    `client/src/App.tsx`) com alternância Entrar/Criar conta.
+    `getLoginUrl()` simplificada — só retorna `/login`, não depende
+    mais de nenhuma variável de ambiente.
+  - **`server/_core/oauth.ts` (rota `/api/oauth/callback`) e o restante
+    de `sdk.ts` ligado à Manus foram mantidos no repositório,
+    intocados** — decisão consciente de não remover código que já
+    degrada graciosamente, documentado como dormente.
+  - **Verificado no navegador**: `trpc.auth.login`/`register` funcionam
+    direto (sem precisar do padrão REST das Etapas 5b/5d/8b — router
+    `auth` é pequeno e já funcionava pra `me`/`logout` antes desta
+    mudança); login com credencial errada retorna a mensagem genérica
+    corretamente; cadastro tenta a escrita real no banco e falha com
+    `"Banco de dados não disponível"` de forma clara (sem crash) —
+    **este ambiente de desenvolvimento não tem `DATABASE_URL`
+    configurada** (nem antes, nem depois desta mudança), então o
+    cadastro/login reais (e a migração `pnpm run db:push` que este
+    schema novo exige) **seguem não verificáveis ponta a ponta aqui**,
+    mesma limitação de sempre — não uma regressão desta mudança.
+    Mobile conferido sem overflow em 375px.
 - **`security-review`**: rodado pela primeira vez em 10/09/2026 — achou
   2 vulnerabilidades reais de mascaramento LGPD ausente (`chat.ts` e
   `gemini-service.ts`), corrigidas no mesmo dia. Não é uma execução

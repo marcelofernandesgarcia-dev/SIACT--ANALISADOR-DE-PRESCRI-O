@@ -9,6 +9,7 @@ import Glossary from "./pages/Glossary";
 import Contact from "./pages/Contact";
 import { Analyzer } from "./pages/Analyzer";
 import Dashboard from "./pages/Dashboard";
+import Login from "./pages/Login";
 import { BatchAnalysisPage } from "./pages/BatchAnalysis";
 
 function Router() {
@@ -22,6 +23,7 @@ function Router() {
       <Route path={"contact"} component={Contact} />
       <Route path={"/analisador"} component={Analyzer} />
       <Route path={"/dashboard"} component={Dashboard} />
+      <Route path={"/login"} component={Login} />
       <Route path={"/lote"} component={BatchAnalysisPage} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}

@@ -256,8 +256,17 @@ class SDKServer {
     } as GetUserInfoWithJwtResponse;
   }
 
+  /**
+   * Autentica a requisição a partir do cookie de sessão. Até
+   * 11/09/2026, usuário ausente do banco tentava sincronizar via
+   * `getUserInfoWithJwt` (OAuth Manus) -- removido em 12/09/2026 ao
+   * trocar pra login local (e-mail/senha, ver
+   * `server/routers.ts::auth.register`/`login`): contas locais já são
+   * criadas no banco no momento do registro, então usuário ausente
+   * aqui é sempre sessão inválida (cookie de uma conta apagada, ou
+   * nunca existiu), não um caso de sincronização.
+   */
   async authenticateRequest(req: Request): Promise<User> {
-    // Regular authentication flow
     const cookies = this.parseCookies(req.headers.cookie);
     const sessionCookie = cookies.get(COOKIE_NAME);
     const session = await this.verifySession(sessionCookie);
@@ -266,27 +275,8 @@ class SDKServer {
       throw ForbiddenError("Invalid session cookie");
     }
 
-    const sessionUserId = session.openId;
+    const user = await db.getUserByOpenId(session.openId);
     const signedInAt = new Date();
-    let user = await db.getUserByOpenId(sessionUserId);
-
-    // If user not in DB, sync from OAuth server automatically
-    if (!user) {
-      try {
-        const userInfo = await this.getUserInfoWithJwt(sessionCookie ?? "");
-        await db.upsertUser({
-          openId: userInfo.openId,
-          name: userInfo.name || null,
-          email: userInfo.email ?? null,
-          loginMethod: userInfo.loginMethod ?? userInfo.platform ?? null,
-          lastSignedIn: signedInAt,
-        });
-        user = await db.getUserByOpenId(userInfo.openId);
-      } catch (error) {
-        console.error("[Auth] Failed to sync user from OAuth:", error);
-        throw ForbiddenError("Failed to sync user info");
-      }
-    }
 
     if (!user) {
       throw ForbiddenError("User not found");

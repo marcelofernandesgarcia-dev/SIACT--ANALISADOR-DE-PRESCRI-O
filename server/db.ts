@@ -89,4 +89,43 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
+/**
+ * Login local (12/09/2026, troca da autenticação Manus -- ver
+ * CLAUDE.md). `email` é a chave de busca no login; `openId` continua
+ * sendo a chave interna (gerado via `nanoid()` no registro, ver
+ * `server/routers.ts::auth.register`).
+ */
+export async function getUserByEmail(email: string) {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot get user: database not available");
+    return undefined;
+  }
+
+  const result = await db.select().from(users).where(eq(users.email, email)).limit(1);
+
+  return result.length > 0 ? result[0] : undefined;
+}
+
+export async function createLocalUser(user: {
+  openId: string;
+  email: string;
+  passwordHash: string;
+  name: string;
+}): Promise<void> {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Banco de dados não disponível");
+  }
+
+  await db.insert(users).values({
+    openId: user.openId,
+    email: user.email,
+    passwordHash: user.passwordHash,
+    name: user.name,
+    loginMethod: "local",
+    lastSignedIn: new Date(),
+  });
+}
+
 // TODO: add feature queries here as your schema grows.
