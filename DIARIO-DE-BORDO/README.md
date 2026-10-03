@@ -173,3 +173,4 @@ da unificação.
 | [2026-09-11-007](2026-09-11-007-etapa-9-fechamento-do-plano-de-restabelecimento.md) | 2026-09-11 | Etapa 9 (marco): plano de restabelecimento do Analisador conforme vídeo de referência — fechado | marco |
 | [2026-09-11-008](2026-09-11-008-achado-autenticacao-ausente-no-dashboard.md) | 2026-09-11 | Achado: /dashboard também barrado por autenticação indisponível neste ambiente | documentação |
 | [2026-09-12-001](2026-09-12-001-login-local-substitui-oauth-manus.md) | 2026-09-12 | Login local (e-mail + senha) substitui o OAuth da Manus | codificação |
+| [2026-10-03-001](2026-10-03-001-skills-diario-e-pre-commit-viram-nucleo-geral.md) | 2026-10-03 | Skills diario-de-bordo e verificacao-pre-commit passam a núcleo geral com parâmetros locais | documentação |
